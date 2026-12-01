@@ -1,0 +1,80 @@
+---
+// src/components/MetaPixel.astro
+//
+// Píxel de Meta: mide las visitas y, más adelante, las compras que llegan
+// desde los anuncios de Facebook e Instagram de la tienda.
+//
+// Va aparte y no pegado en un layout porque el sitio tiene TRES <head>
+// distintos para páginas públicas —MainLayout, ProductsLayout y
+// AuthLayout—, y la portada, el catálogo y la ficha de producto cuelgan de
+// ProductsLayout. Pegarlo en el layout que parece el principal habría
+// dejado fuera justo las páginas que importan para un anuncio, y eso no se
+// nota mirando el sitio: se nota semanas después, en un informe con menos
+// visitas de las reales.
+//
+// NO se incluye en AdminLayout a propósito. Ahí trabaja la tienda, no un
+// cliente: contar esas visitas inflaría el tráfico y metería a quien
+// administra dentro de los públicos de los anuncios.
+//
+// ── Dos cosas que las instrucciones de Meta no contemplan ──
+//
+// 1. El sitio navega con View Transitions (ClientRouter). Al cambiar de
+//    página NO se recarga el documento, así que este script corre una sola
+//    vez en toda la sesión. El 'PageView' del código de Meta se dispararía
+//    en la primera página y en ninguna más: de la portada al producto al
+//    checkout, Meta solo vería la primera. Por eso se añade un segundo
+//    PageView en 'astro:after-swap', que dispara en cada navegación y NO en
+//    la carga inicial, así que no se cuenta dos veces.
+//
+//    Se deja el PageView original de Meta en su sitio, en vez de mover todo
+//    a un evento de Astro, para que esto siga funcionando igual aunque esos
+//    eventos fallen: en el peor caso se mide como mediría cualquier sitio
+//    sin View Transitions, no cero.
+//
+// 2. Solo se carga en producción. Desde local o desde una previsualización
+//    de Netlify el píxel mandaría visitas falsas que acabarían mezcladas
+//    con las reales en los informes de la tienda.
+//
+// El id no es un secreto —cualquiera lo ve en el código fuente, es parte de
+// cómo funciona el píxel—, así que va escrito aquí para que no haya que
+// configurar nada al desplegar. La variable de entorno solo está por si
+// algún día cambia la cuenta de Meta.
+
+const PIXEL_ID = import.meta.env.PUBLIC_FB_PIXEL_ID || '940635582349908';
+const activo = import.meta.env.PROD && Boolean(PIXEL_ID);
+---
+
+{activo && (
+  <Fragment>
+    <!-- Meta Pixel Code -->
+    <script is:inline define:vars={{ PIXEL_ID }}>
+      !function(f,b,e,v,n,t,s)
+      {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+      n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+      if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+      n.queue=[];t=b.createElement(e);t.async=!0;
+      t.src=v;s=b.getElementsByTagName(e)[0];
+      s.parentNode.insertBefore(t,s)}(window, document,'script',
+      'https://connect.facebook.net/en_US/fbevents.js');
+      fbq('init', PIXEL_ID);
+      fbq('track', 'PageView');
+
+      // Cada cambio de página con View Transitions. 'astro:after-swap' no
+      // dispara en la carga inicial, así que la primera visita la cuenta el
+      // PageView de arriba y esta línea cuenta solo las siguientes.
+      document.addEventListener('astro:after-swap', function () {
+        if (window.fbq) window.fbq('track', 'PageView');
+      });
+    </script>
+    <noscript>
+      <img
+        height="1"
+        width="1"
+        style="display:none"
+        alt=""
+        src={`https://www.facebook.com/tr?id=${PIXEL_ID}&ev=PageView&noscript=1`}
+      />
+    </noscript>
+    <!-- End Meta Pixel Code -->
+  </Fragment>
+)}
