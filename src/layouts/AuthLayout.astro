@@ -1,6 +1,7 @@
 ---
 // src/layouts/AuthLayout.astro
 import { ClientRouter } from "astro:transitions";
+import MetaPixel from '@/components/MetaPixel.astro';
 
 interface Props {
   title?: string;
@@ -16,7 +17,8 @@ const { title = "Broquelizate" } = Astro.props;
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
     <ClientRouter />
-  </head>
+    <MetaPixel />
+</head>
 
   <body>
     <div class="auth-container">

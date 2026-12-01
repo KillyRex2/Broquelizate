@@ -4,6 +4,7 @@ import '@/assets/styles/global.css'
 import { ClientRouter } from 'astro:transitions';
 import ToasterProvider from '@/components/shared/ToasterProvider';
 import Footer from '@/components/shared/Footer.astro';
+import MetaPixel from '@/components/MetaPixel.astro';
 
 interface Props {
     title?: string;
@@ -22,7 +23,11 @@ const {title = 'Broquelizate web'} = Astro.props;
 		<meta name="viewport" content="width=device-width" />
 		<meta name="generator" content={Astro.generator} />
 		<title>{title}</title>
-		<ClientRouter>
+		<!-- Sin la barra de cierre, Astro trata todo lo que sigue como hijo
+		     de ClientRouter —que no pinta su contenido— y desaparece sin
+		     avisar. Por eso el píxel no salía en la portada. -->
+		<ClientRouter />
+		<MetaPixel />
 	</head>
 	<body>
         <NavBar />
