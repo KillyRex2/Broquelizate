@@ -938,6 +938,7 @@ let relatedProducts: any[] = [];
 
 @media (max-width: 1024px) {
   .product-grid { grid-template-columns: 1fr; gap: 40px; }
+
   .gallery-grid { grid-template-columns: repeat(3, 1fr); }
   .related-grid { grid-template-columns: repeat(2, 1fr); }
 }
@@ -945,9 +946,48 @@ let relatedProducts: any[] = [];
   .product-detail-page { padding-bottom: 60px; 
   background: #fdfcfa;}
   .product-title { font-size: 1.9rem; }
-  .media-wrap { grid-template-columns: 1fr; }
+  /* En móvil: foto grande arriba y miniaturas debajo.
+     Ojo con el selector: tiene que llevar .has-thumbs. La regla de escritorio
+     es `.media-wrap.has-thumbs` (especificidad 0,2,0) y un `.media-wrap` a
+     secas (0,1,0) pierde aunque esté dentro de este @media. Por eso el
+     teléfono seguía con dos columnas y, con el `order: 2` de abajo mandando
+     las miniaturas a la columna ancha, la foto principal acababa metida en
+     la de 84px: una imagen de producto del tamaño de una miniatura. */
+  .media-wrap,
+  .media-wrap.has-thumbs { grid-template-columns: 1fr; gap: 12px; }
+  /* Menos aire entre foto, datos y acordeones: con 40px había que deslizar
+     de más para llegar al precio. */
+  .product-grid { gap: 24px; }
   .thumbnails-col { flex-direction: row; order: 2; max-height: none; overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; }
   .thumb-btn { width: 72px; }
+
+  /* Nombre y precio justo debajo de la foto, antes de los acordeones.
+     En escritorio la estructura tiene sentido —columna izquierda con la
+     galería y sus detalles, derecha con título, precio y carrito—, pero al
+     colapsar a una sola columna el bloque de acordeones queda ENTRE la foto
+     y el título. Resultado en el teléfono: ves la pieza y tienes que pasar
+     tres desplegables para enterarte de cómo se llama y cuánto cuesta.
+
+     `display: contents` saca a .images-column de en medio sin tocar el HTML,
+     así sus hijos entran directo en la rejilla y se pueden ordenar. Lo único
+     que pierde es su animación de entrada, que en móvil no se echa de menos
+     porque la foto entra a pantalla completa. */
+  .images-column { display: contents; }
+  .media-wrap { order: 1; }
+  .info-column { order: 2; }
+  .details-block { order: 3; }
+
+  /* La foto manda. A pantalla completa de borde a borde, que es lo que hace
+     que una pieza de joyería se vea; recuadrada y con margen se pierde el
+     detalle, que es justo lo que se está vendiendo. */
+  .main-image-wrapper { order: 1; margin-inline: -24px; border-radius: 0; }
+  .main-image-wrapper :global(.slider-container) { border-radius: 0; }
+
+  /* Las miniaturas se deslizan sin barra a la vista, como el carrusel del
+     resto del sitio. */
+  .thumbnails-col::-webkit-scrollbar { display: none; }
+  .thumbnails-col { scrollbar-width: none; scroll-snap-type: x proximity; }
+  .thumb-btn { scroll-snap-align: start; }
   .gallery-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
 }
 @media (max-width: 480px) {
@@ -959,7 +999,12 @@ let relatedProducts: any[] = [];
   .thumb-btn { width: 62px; }
   .chip { padding: 7px 13px; font-size: 0.7rem; }
   .variant-swatch { width: 46px; height: 46px; }
-  .details-block, .cart-section, .main-image-wrapper { border-radius: 22px; }
+  .details-block, .cart-section { border-radius: 22px; }
+  /* El sangrado iguala el relleno del contenedor, que aqui baja a 16px.
+     Y sin esquinas redondeadas: una foto que toca los bordes de la
+     pantalla con las esquinas curvas se ve como un error, no como un
+     detalle. */
+  .main-image-wrapper { margin-inline: -16px; border-radius: 0; }
   .det summary { padding: 16px 18px; }
   .det-body { padding: 0 18px 18px; }
   .variants-section { padding: 18px; }
