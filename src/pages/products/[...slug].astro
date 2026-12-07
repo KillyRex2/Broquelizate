@@ -602,6 +602,10 @@ let relatedProducts: any[] = [];
     <input type="hidden" id="product-has-variants" value={`${product.hasVariants}`} />
     <input type="hidden" id="base-price" value={product.price} />
     <input type="hidden" id="base-stock" value={product.stock} />
+    <!-- Datos para el píxel de Meta. En su propio input porque el nombre del
+         producto no estaba en ninguno de los otros y leerlo del <h1> lo ataría
+         al diseño. -->
+    <input type="hidden" id="meta-producto" value={JSON.stringify({ id: product.id, nombre: product.name, precio: product.price })} />
     <input type="hidden" id="variant-image-map" value={JSON.stringify(Object.fromEntries(variantImageMap))} />
     <input type="hidden" id="general-images" value={JSON.stringify(fullGeneralImages)} />
     <input type="hidden" id="combination-image-map" value={JSON.stringify(Object.fromEntries(combinationImageMap))} />
@@ -1018,6 +1022,7 @@ let relatedProducts: any[] = [];
   import { navigate } from "astro:transitions/client";
   import { CartCookiesClient } from "../../utils/cart-cookies";
   import { actions } from "astro:actions";
+  import { enviarEventoMeta, cargaViewContent, cargaAddToCart } from "@/utils/meta-pixel";
 
   // =====================================================
   // PRODUCT PAGE SCRIPT - Corregido para View Transitions
@@ -1031,8 +1036,22 @@ let relatedProducts: any[] = [];
     
     const productIdInput = document.getElementById("product-id") as HTMLInputElement;
     if (!productIdInput) return;
-    
+
     isPageInitialized = true;
+
+    // ViewContent para Meta.
+    //
+    // Va aquí dentro y no en un listener propio a propósito: esta función ya
+    // corre exactamente una vez por ficha vista (el guard de arriba, que se
+    // reinicia en 'astro:before-preparation'). Un listener aparte tendría que
+    // repetir esa coreografía, y si se registrara en cada navegación acabaría
+    // mandando el producto anterior.
+    try {
+      const metaInput = document.getElementById("meta-producto") as HTMLInputElement | null;
+      if (metaInput?.value) {
+        enviarEventoMeta("ViewContent", cargaViewContent(JSON.parse(metaInput.value)));
+      }
+    } catch { /* medir no puede romper la ficha */ }
 
     // Referencias a elementos del DOM
     const qtyInput = document.getElementById("qty-input") as HTMLInputElement;
@@ -1323,7 +1342,26 @@ let relatedProducts: any[] = [];
         // Añadir al carrito
         CartCookiesClient.addItem(cartItem);
         itemsInCart.set(CartCookiesClient.getTotalItems());
-        
+
+        // AddToCart para Meta. Después de que el carrito ya se guardó: si lo
+        // de arriba falla, el catch de abajo se encarga y no se mide una
+        // intención de compra que no ocurrió.
+        //
+        // El id es el del producto, no el de la combinación, para que coincida
+        // con el que mandó ViewContent: el remarketing cruza esos ids y con
+        // dos criterios distintos no empareja nada. El precio sí es el de la
+        // combinación elegida, que es lo que se pagaría.
+        try {
+          const metaInput = document.getElementById("meta-producto") as HTMLInputElement | null;
+          const metaDatos = metaInput?.value ? JSON.parse(metaInput.value) : {};
+          enviarEventoMeta("AddToCart", cargaAddToCart({
+            id: productId,
+            nombre: metaDatos.nombre,
+            precio: currentCombination?.price ?? basePrice,
+            cantidad: quantityToAdd,
+          }));
+        } catch { /* medir no puede romper el carrito */ }
+
         showMessage('¡Producto añadido al carrito!', 'success');
         
         window.setTimeout(() => {

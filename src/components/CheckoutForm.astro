@@ -603,6 +603,7 @@ const productsData = products.map(p => {
   import { Alert, Toast } from '@/utils/alerts';
   import { navigate } from 'astro:transitions/client';
   import { actions } from 'astro:actions';
+  import { enviarEventoMeta, cargaInitiateCheckout } from '@/utils/meta-pixel';
 
   type DeliveryMethod = 'delivery' | 'pickup';
   interface SelectedShipping {
@@ -1081,6 +1082,28 @@ const productsData = products.map(p => {
     // sin este guard se duplicaban los listeners (y los clics de pago).
     if (root.dataset.bound === '1') return;
     root.dataset.bound = '1';
+
+    // InitiateCheckout para Meta. Colgado del mismo guard que los listeners:
+    // init() corre dos veces en la primera carga (DOMContentLoaded y
+    // astro:page-load), y sin esto la mitad de los checkouts se contarían
+    // doble. Va después del rescate del carrito de arriba, porque si hay que
+    // recargar la página esta visita todavía no es un checkout.
+    //
+    // El total aquí es el subtotal: el envío aún no se ha elegido. Es el valor
+    // correcto para este momento del embudo; el importe real y final lo manda
+    // Purchase.
+    try {
+      const articulos = JSON.parse(root.textContent || '[]').map((p: any) => ({
+        id: p.id, nombre: p.name, precio: p.price, cantidad: p.quantity,
+      }));
+      if (articulos.length) {
+        // El `|| undefined` no es adorno: una cadena vacía pasaría por Number()
+        // como 0 y mandaría un checkout de $0. Vacío debe caer al respaldo,
+        // que suma las piezas.
+        const totalTexto = $('total-data')?.textContent?.trim() || undefined;
+        enviarEventoMeta('InitiateCheckout', cargaInitiateCheckout(articulos, totalTexto));
+      }
+    } catch { /* medir no puede romper el checkout */ }
 
     loadShippingInfo();
     setupFormValidation();
