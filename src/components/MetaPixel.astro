@@ -31,6 +31,21 @@
 //    eventos fallen: en el peor caso se mide como mediría cualquier sitio
 //    sin View Transitions, no cero.
 //
+//    1b. El <noscript> de Meta contaba una visita extra en cada navegación.
+//    Medido en producción: cada cambio de página mandaba DOS PageView, uno
+//    completo (el de arriba) y uno pelón, sin URL ni datos. ClientRouter
+//    parsea el documento entrante con DOMParser, y ahí el scripting está
+//    apagado: en ese modo el contenido de un <noscript> se parsea como HTML
+//    de verdad, así que al adoptar la cabecera el <img> queda suelto en el
+//    documento y el navegador lo descarga. En la carga inicial no pasa,
+//    porque el parser normal del navegador sí deja el <noscript> como texto.
+//
+//    Se limpia en 'astro:before-swap', que corre cuando el documento nuevo
+//    todavía está inerte y por tanto antes de que esa imagen se pida. Quitarla
+//    después no serviría: la petición ya habría salido. Y no se pierde nada,
+//    porque un intercambio de página solo ocurre si hay JavaScript, que es
+//    justo el caso en el que el <noscript> no debía contar.
+//
 // 2. Solo se carga en producción. Desde local o desde una previsualización
 //    de Netlify el píxel mandaría visitas falsas que acabarían mezcladas
 //    con las reales en los informes de la tienda.
@@ -64,6 +79,17 @@ const activo = import.meta.env.PROD && Boolean(PIXEL_ID);
       // PageView de arriba y esta línea cuenta solo las siguientes.
       document.addEventListener('astro:after-swap', function () {
         if (window.fbq) window.fbq('track', 'PageView');
+      });
+
+      // La imagen del <noscript> revive al intercambiar de página y cuenta una
+      // visita de más (ver la nota 1b arriba). Aquí el documento nuevo todavía
+      // no se adoptó, así que quitarla evita la petición en vez de llegar
+      // tarde.
+      document.addEventListener('astro:before-swap', function (evento) {
+        var entrante = evento && evento.newDocument;
+        if (!entrante) return;
+        var sueltas = entrante.querySelectorAll('img[src*="facebook.com/tr"]');
+        for (var i = 0; i < sueltas.length; i++) sueltas[i].remove();
       });
     </script>
     <noscript>

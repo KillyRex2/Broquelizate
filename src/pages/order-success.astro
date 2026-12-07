@@ -797,9 +797,42 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
 <script>
   import { generateAndPrintTicket } from '@/services/ticketGenerator';
   import { clearCartStore } from '@/store';
+  import { enviarCompraUnaVez } from '@/utils/meta-pixel';
 
   // Clear cart store on client side too
   clearCartStore();
+
+  /**
+   * Purchase para Meta: el único evento del sitio que mueve dinero de verdad,
+   * porque con él se calcula el retorno de la publicidad.
+   *
+   * Dos cosas que no son obvias:
+   *
+   * 1. Esta página se recarga. Con F5, con el botón atrás, al restaurar
+   *    pestañas, y cuando alguien reenvía el enlace por WhatsApp. Sin
+   *    deduplicar, cada una de esas veces sería otra venta en el informe, y
+   *    un Purchase repetido no se ve como un error: se ve como que el anuncio
+   *    funcionó. De eso se encarga enviarCompraUnaVez (ver utils/meta-pixel).
+   *
+   * 2. No se manda en la vista limitada. Cuando alguien abre el enlace sin
+   *    poder demostrar que es quien compró, utils/order-access recorta el
+   *    pedido y marca vistaLimitada. Ahí no hay nada que medir: la venta ya la
+   *    contó el navegador del comprador, y mandarla otra vez atribuiría la
+   *    conversión a una persona que no compró.
+   */
+  function medirCompra() {
+    try {
+      const el = document.getElementById('order-details-data');
+      if (!el) return;
+      const od = JSON.parse(el.textContent || '{}');
+      if (od.vistaLimitada || !od.orderId || !Array.isArray(od.products) || !od.products.length) return;
+      enviarCompraUnaVez(
+        od.orderId,
+        od.products.map((p: any) => ({ id: p.id, nombre: p.name, precio: p.price, cantidad: p.quantity })),
+        od.total
+      );
+    } catch { /* medir no puede romper la pagina de "gracias por tu compra" */ }
+  }
 
   async function handlePrintTicket() {
     const btn = document.getElementById('download-invoice') as HTMLButtonElement;
@@ -821,5 +854,6 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
   document.addEventListener('astro:page-load', () => {
     const b = document.getElementById('download-invoice');
     if (b) b.onclick = handlePrintTicket;
+    medirCompra();
   });
 </script>
