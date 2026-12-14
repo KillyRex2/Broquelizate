@@ -835,6 +835,7 @@ const { productId, productName } = Astro.props;
   // LASER ENGRAVING - Client-side Logic
   // =====================================================
   import { actions } from "astro:actions";
+  import { achicarFoto } from "@/utils/image-resize";
 
   function setupEngraving(): void {
     const section = document.getElementById('engraving-section');
@@ -964,10 +965,15 @@ const { productId, productName } = Astro.props;
           if (progressFill) progressFill.style.width = `${progress}%`;
         }, 200);
 
+        // Achicar antes de salir del navegador: una foto de celular ronda los
+        // 4 MB y el grabado se hace en una pieza de centímetros. Si algo falla,
+        // achicarFoto devuelve el archivo original y la subida sigue igual.
+        const paraSubir = (await achicarFoto(file)).archivo;
+
         // Subir a Cloudinary
         const formData = new FormData();
         formData.append('productId', productId);
-        formData.append('imageFile', file);
+        formData.append('imageFile', paraSubir);
 
         const { data, error } = await actions.uploadEngravingImage(formData);
 

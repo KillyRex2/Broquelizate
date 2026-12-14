@@ -552,6 +552,7 @@ fields.filter(f => f.type === 'select' && f.options).forEach(f => {
   import { actions } from "astro:actions";
   import type { CustomizationField, CustomizationValue } from "@/utils/customization";
   import { findPiecesField, piecesConfig } from "@/utils/customization";
+  import { achicarFoto } from "@/utils/image-resize";
 
   function setupCustomization(): void {
     const section = document.getElementById('customization-section');
@@ -760,10 +761,23 @@ fields.filter(f => f.type === 'select' && f.options).forEach(f => {
         loadingState?.classList.remove('hidden');
 
         try {
+          // Una foto de celular ronda los 4 MB y se va a grabar en una pieza de
+          // centímetros: mandarla entera es tiempo de espera para la clienta
+          // con mala señal y espacio de Cloudinary que no compra nada. Esto la
+          // baja a 1600 px antes de salir del navegador y, si algo falla,
+          // devuelve el archivo original en vez de romper la subida.
+          //
+          // Solo se achica si el campo acepta JPEG, porque achicarFoto
+          // recomprime a JPEG. En un campo configurado solo-PNG, mandar el
+          // resultado haría que el servidor lo rechazara por formato: el
+          // archivo ya no sería lo que el campo pide.
+          const aceptaJpeg = !field.accept?.length || field.accept.includes('image/jpeg');
+          const paraSubir = aceptaJpeg ? (await achicarFoto(file)).archivo : file;
+
           const formData = new FormData();
           formData.append('productId', productId);
           formData.append('fieldId', field.id);
-          formData.append('imageFile', file);
+          formData.append('imageFile', paraSubir);
 
           const { data, error } = await actions.uploadCustomizationImage(formData);
           if (error || !data) throw new Error(error?.message || 'Error desconocido');
