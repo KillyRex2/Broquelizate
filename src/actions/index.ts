@@ -21,7 +21,7 @@ import { getAllUsers, updateUserRole } from "./admin/get-all-users";
 import { getAdminNotifications } from "./admin/notifications.action";
 import { createCollection, updateCollection, toggleCollection, deleteCollection, reorderCollections, getCollectionProducts, setCollectionProducts, listCollections, searchAdminProducts, getProductsByIds, getFilterOptions } from "./admin/collections.action"
 import { listCatalogOptions, createCatalogOption, updateCatalogOption, toggleCatalogOption, deleteCatalogOption, reorderCatalogOptions } from "./admin/catalog.action"
-import { limpiarImagenesHuerfanas } from "./admin/limpieza.action";
+import { limpiarImagenesHuerfanas, auditarCloudinary } from "./admin/limpieza.action";
 import type { set } from "date-fns";
 
 
@@ -61,6 +61,7 @@ export const server = {
 
     // Mantenimiento
     limpiarImagenesHuerfanas,
+    auditarCloudinary,
 
     // Admin Users
     getAllUsers,

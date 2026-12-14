@@ -39,11 +39,19 @@ import { v2 as cloudinary } from 'cloudinary';
 import { db, order_items } from 'astro:db';
 import { CARPETA_PERSONALIZACION, publicIdDesdeUrl } from './subida-publica';
 
-cloudinary.config({
-  cloud_name: import.meta.env.CLOUDINARY_CLOUD_NAME,
-  api_key: import.meta.env.CLOUDINARY_API_KEY,
-  api_secret: import.meta.env.CLOUDINARY_API_SECRET,
-});
+/**
+ * Configurar al importar haría que cargar este archivo exigiera las variables
+ * de entorno aunque solo se use una función pura. Solo lo llama lo que de
+ * verdad habla con Cloudinary.
+ */
+function configurar() {
+  const env: any = (import.meta as any)?.env ?? {};
+  cloudinary.config({
+    cloud_name: env.CLOUDINARY_CLOUD_NAME,
+    api_key: env.CLOUDINARY_API_KEY,
+    api_secret: env.CLOUDINARY_API_SECRET,
+  });
+}
 
 /** Siete días. Cubre de sobra el carrito abandonado que se recupera. */
 export const HORAS_DE_GRACIA = 24 * 7;
@@ -145,6 +153,7 @@ async function idsUsadosEnPedidos(): Promise<Set<string>> {
 }
 
 async function listarCarpeta(): Promise<RecursoCloudinary[]> {
+  configurar();
   const todos: RecursoCloudinary[] = [];
   let cursor: string | undefined;
   // Tope de seguridad: 20 páginas de 500 son 10 000 imágenes. Más que eso y el
@@ -197,6 +206,7 @@ export async function limpiar(
 
   let borradas = 0;
   if (modo === 'borrar' && decision.aBorrar.length) {
+    configurar();
     // De 100 en 100, que es el tope de delete_resources.
     for (let i = 0; i < decision.aBorrar.length; i += 100) {
       const lote = decision.aBorrar.slice(i, i + 100).map((r) => r.public_id);
