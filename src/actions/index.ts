@@ -2,7 +2,11 @@ import { loginUser, logout, registerUser } from "./auth";
 import { getProductBySlug } from "./products/get-product-by-slug.action";
 import { getInventoryStats, getProductsByPage } from "./products/get-products-by-page.action";
 import { loadProductsFromCart } from "./cart/load-products-from-cart.actions";
-import { crateUpdateProduct, uploadEngravingImage, deleteEngravingImage, setProductCoverImage, deleteCustomizationImage, uploadCustomizationImage} from "./admin/create-update-product.action";
+import { crateUpdateProduct, setProductCoverImage } from "./admin/create-update-product.action";
+// Subir y quitar la imagen de grabado lo hace la CLIENTA, sin cuenta, así que
+// estas cuatro no pueden vivir entre las del panel: ahí arrastraban assertAdmin
+// y devolvían 403 a cualquiera que no fuera la dueña.
+import { uploadCustomizationImage, deleteCustomizationImage, uploadEngravingImage, deleteEngravingImage } from "./products/personalizacion.action";
 import { deleteProductImage, uploadVariantImage, deleteVariantImage, toggleFeaturedProduct } from "./admin/create-update-product.action";
 import { deleteProduct } from "./admin/create-update-product.action";
 import { getClientById, updateClient, getAllClients, updateClientBalance } from './admin/update-client.action'
@@ -17,6 +21,7 @@ import { getAllUsers, updateUserRole } from "./admin/get-all-users";
 import { getAdminNotifications } from "./admin/notifications.action";
 import { createCollection, updateCollection, toggleCollection, deleteCollection, reorderCollections, getCollectionProducts, setCollectionProducts, listCollections, searchAdminProducts, getProductsByIds, getFilterOptions } from "./admin/collections.action"
 import { listCatalogOptions, createCatalogOption, updateCatalogOption, toggleCatalogOption, deleteCatalogOption, reorderCatalogOptions } from "./admin/catalog.action"
+import { limpiarImagenesHuerfanas } from "./admin/limpieza.action";
 import type { set } from "date-fns";
 
 
@@ -44,13 +49,18 @@ export const server = {
     getAllProductsWithImages,
     uploadVariantImage,
     deleteVariantImage,
-    uploadEngravingImage,
-    deleteEngravingImage,
     setProductCoverImage,
-    deleteCustomizationImage,
-    uploadCustomizationImage,
     toggleFeaturedProduct,
     getSalesStats,
+
+    // Personalización (las usa la clienta en la tienda, sin sesión)
+    uploadCustomizationImage,
+    deleteCustomizationImage,
+    uploadEngravingImage,
+    deleteEngravingImage,
+
+    // Mantenimiento
+    limpiarImagenesHuerfanas,
 
     // Admin Users
     getAllUsers,
