@@ -687,7 +687,11 @@ const initialPiercingValue = Array.isArray(product.piercing_name)
           select: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>',
           pieces: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5" stroke-width="2"/><circle cx="12" cy="12" r="2.5" stroke-width="2"/><circle cx="18" cy="12" r="2.5" stroke-width="2"/></svg>'
         };
-        const hasPiecesField = customizationFields.some((f: any) => f.type === 'pieces');
+        // Un producto puede tener varios grupos de piezas (corazones, piedritas…).
+        // Cuando hay más de uno, un texto "por cada pieza" tiene que decir a cuál
+        // de los grupos le lleva la cuenta.
+        const piecesFields = customizationFields.filter((f: any) => f.type === 'pieces');
+        const hasPiecesField = piecesFields.length > 0;
 
         let configHtml = '';
         
@@ -707,7 +711,16 @@ const initialPiercingValue = Array.isArray(product.piercing_name)
             <label class="flex items-center gap-2 mt-2 cursor-pointer">
               <input type="checkbox" ${field.perPiece ? 'checked' : ''} data-field-index="${index}" data-prop="perPiece" class="custom-field-check h-4 w-4 rounded border-slate-300 text-yellow-600 focus:ring-yellow-500" />
               <span class="text-xs text-slate-600">Un texto por cada pieza (el cliente escribe uno por dije)</span>
-            </label>` : ''}`;
+            </label>
+            ${field.perPiece && piecesFields.length > 1 ? `
+            <div class="mt-2 pl-6">
+              <label class="text-xs text-slate-500">¿De cuál grupo?</label>
+              <select data-field-index="${index}" data-prop="piecesFieldId" class="custom-field-select w-full px-2 py-1.5 text-xs border border-slate-200 rounded-lg bg-white">
+                ${piecesFields.map((p: any) => `
+                  <option value="${p.id}" ${(field.piecesFieldId || piecesFields[0].id) === p.id ? 'selected' : ''}>${p.label || p.id}</option>
+                `).join('')}
+              </select>
+            </div>` : ''}` : ''}`;
         } else if (field.type === 'image') {
           configHtml = `
             <div class="grid grid-cols-2 gap-2 mt-2">
@@ -856,11 +869,6 @@ const initialPiercingValue = Array.isArray(product.piercing_name)
       typeModal.querySelectorAll('.type-select-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const fieldType = (btn as HTMLElement).dataset.type!;
-          if (fieldType === 'pieces' && customizationFields.some((f: any) => f.type === 'pieces')) {
-            Toast.error('Este producto ya tiene un campo de número de piezas');
-            typeModal.remove();
-            return;
-          }
           const defaultLabels: Record<string, string> = {
             text: 'Texto personalizado',
             image: 'Imagen para grabado',
@@ -921,9 +929,20 @@ const initialPiercingValue = Array.isArray(product.piercing_name)
         customizationFields[index][prop] = Math.max(0, parseFloat(target.value) || 0);
         updatePiecesExample(index);
       } else if (prop === 'label') {
+        const anterior = customizationFields[index].id;
         customizationFields[index][prop] = target.value;
         if (!customizationFields[index]._idManual) {
           customizationFields[index].id = generateFieldId(target.value);
+          // Renombrar un campo le cambia el id. Si era un grupo de piezas, los
+          // textos que le llevaban la cuenta apuntarían a un id que ya no
+          // existe y se irían en silencio al primer grupo: los textos de las
+          // piedritas pasarían a contar corazones. Se reapunta aquí.
+          const nuevo = customizationFields[index].id;
+          if (anterior !== nuevo && customizationFields[index].type === 'pieces') {
+            customizationFields.forEach((f: any) => {
+              if (f.piecesFieldId === anterior) f.piecesFieldId = nuevo;
+            });
+          }
         }
       } else {
         customizationFields[index][prop] = target.value;
@@ -951,13 +970,33 @@ const initialPiercingValue = Array.isArray(product.piercing_name)
 
     customFieldsList?.addEventListener('change', (e) => {
       const target = e.target as HTMLInputElement;
+
+      // El selector de "¿de cuál grupo?" de un texto por pieza. Va aquí y no
+      // en el listener de 'input' porque un <select> no dispara 'input' en
+      // todos los navegadores.
+      if (target.classList.contains('custom-field-select')) {
+        const i = parseInt(target.dataset.fieldIndex || '-1');
+        const p = target.dataset.prop;
+        if (i < 0 || !p || !customizationFields[i]) return;
+        customizationFields[i][p] = target.value;
+        syncCustomizationFields();
+        return;
+      }
+
       if (!target.classList.contains('custom-field-check')) return;
-      
+
       const index = parseInt(target.dataset.fieldIndex || '-1');
       const prop = target.dataset.prop;
       if (index < 0 || !prop || !customizationFields[index]) return;
 
       customizationFields[index][prop] = target.checked;
+      // Al encender "un texto por cada pieza" hay que volver a dibujar: si hay
+      // más de un grupo, aparece el selector de cuál.
+      if (prop === 'perPiece') {
+        syncCustomizationFields();
+        renderCustomizationFields();
+        return;
+      }
       syncCustomizationFields();
     });
 

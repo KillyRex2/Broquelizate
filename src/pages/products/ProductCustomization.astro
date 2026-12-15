@@ -6,7 +6,7 @@
 // Renderiza campos de texto, imagen y selección configurados por el admin
 
 import type { CustomizationField } from '@/utils/customization';
-import { parseCustomizationFields, findPiecesField, piecesConfig } from '@/utils/customization';
+import { parseCustomizationFields, findPiecesFields, piecesFieldForText, piecesConfig } from '@/utils/customization';
 
 interface Props {
   productId: string;
@@ -24,10 +24,21 @@ const hasImageFields = fields.some(f => f.type === 'image');
 const hasTextFields = fields.some(f => f.type === 'text');
 const hasSelectFields = fields.some(f => f.type === 'select');
 
-// Número de piezas/dijes: solo cuenta el primer campo de ese tipo
-const piecesField = findPiecesField(fields);
-const pieces = piecesField ? piecesConfig(piecesField) : null;
-const pieceOptions = pieces ? Array.from({ length: pieces.max - pieces.min + 1 }, (_, i) => pieces.min + i) : [];
+// Grupos de piezas/dijes. Un producto puede tener varios (corazones,
+// piedritas…), cada uno con su mínimo incluido, su máximo y su precio.
+const piecesFields = findPiecesFields(fields);
+const cfgDeGrupo = new Map(piecesFields.map(f => [f.id, piecesConfig(f)]));
+const opcionesDeGrupo = new Map(
+  piecesFields.map(f => {
+    const c = cfgDeGrupo.get(f.id)!;
+    return [f.id, Array.from({ length: c.max - c.min + 1 }, (_, i) => c.min + i)];
+  })
+);
+// A qué grupo le lleva la cuenta cada texto "por pieza"
+const grupoDeTexto = new Map(
+  fields.filter(f => f.type === 'text' && f.perPiece)
+        .map(f => [f.id, piecesFieldForText(f, fields)])
+);
 const money = (n: number) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: n % 1 ? 2 : 0 }).format(n);
 const pieceWord = (n: number) => (n === 1 ? 'pieza' : 'piezas');
 
@@ -125,10 +136,13 @@ fields.filter(f => f.type === 'select' && f.options).forEach(f => {
           </label>
 
           {/* Campo de texto */}
-          {field.type === 'text' && field.perPiece && pieces && (
-            <div class="piece-inputs" data-piece-inputs-for={field.id}>
-              {Array.from({ length: pieces.max }, (_, i) => (
-                <label class={`piece-input-row ${i >= pieces.min ? 'hidden' : ''}`} data-piece-row={i + 1}>
+          {field.type === 'text' && field.perPiece && grupoDeTexto.get(field.id) && (() => {
+            const grupo = grupoDeTexto.get(field.id)!;
+            const cfg = cfgDeGrupo.get(grupo.id)!;
+            return (
+            <div class="piece-inputs" data-piece-inputs-for={field.id} data-follows-group={grupo.id}>
+              {Array.from({ length: cfg.max }, (_, i) => (
+                <label class={`piece-input-row ${i >= cfg.min ? 'hidden' : ''}`} data-piece-row={i + 1} data-rows-for={field.id}>
                   <span class="piece-input-tag">{i + 1}</span>
                   <input
                     type="text"
@@ -141,11 +155,14 @@ fields.filter(f => f.type === 'select' && f.options).forEach(f => {
                   />
                 </label>
               ))}
-              <p class="piece-inputs-hint">Máx. {field.maxLength || 100} caracteres por pieza</p>
+              <p class="piece-inputs-hint">
+                Un texto por cada {grupo.label.toLowerCase()} · máx. {field.maxLength || 100} caracteres
+              </p>
             </div>
-          )}
+            );
+          })()}
 
-          {field.type === 'text' && !(field.perPiece && pieces) && (
+          {field.type === 'text' && !(field.perPiece && grupoDeTexto.get(field.id)) && (
             <div class="text-field-wrap">
               <input 
                 type="text" 
@@ -249,31 +266,34 @@ fields.filter(f => f.type === 'select' && f.options).forEach(f => {
           )}
 
           {/* Número de piezas / dijes: cada pieza extra suma al precio */}
-          {field.type === 'pieces' && field === piecesField && pieces && (
+          {field.type === 'pieces' && cfgDeGrupo.has(field.id) && (() => {
+            const cfg = cfgDeGrupo.get(field.id)!;
+            return (
             <div class="pieces-field-wrap">
               <div class="pieces-options" role="radiogroup" aria-label={field.label} data-pieces-for={field.id}>
-                {pieceOptions.map(n => (
+                {opcionesDeGrupo.get(field.id)!.map(n => (
                   <button
                     type="button"
                     role="radio"
-                    aria-checked={n === pieces.min ? 'true' : 'false'}
-                    class={`pieces-btn ${n === pieces.min ? 'selected' : ''}`}
+                    aria-checked={n === cfg.min ? 'true' : 'false'}
+                    class={`pieces-btn ${n === cfg.min ? 'selected' : ''}`}
                     data-field-id={field.id}
                     data-pieces={n}
                   >
                     <span class="pieces-num">{n}</span>
                     <span class="pieces-price">
-                      {n === pieces.min || pieces.price === 0 ? 'Incluido' : `+${money((n - pieces.min) * pieces.price)}`}
+                      {n === cfg.min || cfg.price === 0 ? 'Incluido' : `+${money((n - cfg.min) * cfg.price)}`}
                     </span>
                   </button>
                 ))}
               </div>
               <p class="pieces-note">
-                El precio incluye {pieces.min} {pieceWord(pieces.min)}
-                {pieces.price > 0 && <> · cada pieza extra <strong>+{money(pieces.price)}</strong></>}
+                El precio incluye {cfg.min} {pieceWord(cfg.min)}
+                {cfg.price > 0 && <> · cada pieza extra <strong>+{money(cfg.price)}</strong></>}
               </p>
             </div>
-          )}
+            );
+          })()}
 
           <p class="field-error hidden" data-error-for={field.id}></p>
         </div>
@@ -551,7 +571,7 @@ fields.filter(f => f.type === 'select' && f.options).forEach(f => {
 <script>
   import { actions } from "astro:actions";
   import type { CustomizationField, CustomizationValue } from "@/utils/customization";
-  import { findPiecesField, piecesConfig } from "@/utils/customization";
+  import { findPiecesFields, piecesFieldForText, piecesConfig } from "@/utils/customization";
   import { achicarFoto } from "@/utils/image-resize";
 
   function setupCustomization(): void {
@@ -576,15 +596,25 @@ fields.filter(f => f.type === 'select' && f.options).forEach(f => {
     let isUploading = false;
 
     // --- Número de piezas ---
-    const piecesField = findPiecesField(fields);
-    const piecesCfg = piecesField ? piecesConfig(piecesField) : null;
-    let currentPieces = piecesCfg ? piecesCfg.min : 1;
+    // Un producto puede llevar varios grupos (corazones, piedritas…), cada uno
+    // con su cuenta. Antes había una sola variable para todo.
+    const piecesFields = findPiecesFields(fields);
+    const cfgDeGrupo: Record<string, ReturnType<typeof piecesConfig>> = {};
+    const piezasElegidas: Record<string, number> = {};
+    piecesFields.forEach(f => {
+      const cfg = piecesConfig(f);
+      cfgDeGrupo[f.id] = cfg;
+      piezasElegidas[f.id] = cfg.min;
+    });
 
     // Avisa a la ficha del producto cuánto suma la personalización al precio.
     // Solo cuenta con "Personalizar" activado (si no, no se manda nada al carrito).
     function emitExtra(): void {
-      const extra = toggleCheck.checked && piecesCfg
-        ? (currentPieces - piecesCfg.min) * piecesCfg.price
+      const extra = toggleCheck.checked
+        ? piecesFields.reduce((t, f) => {
+            const cfg = cfgDeGrupo[f.id]!;
+            return t + (piezasElegidas[f.id]! - cfg.min) * cfg.price;
+          }, 0)
         : 0;
       section!.dataset.extra = String(extra);
       section!.dispatchEvent(new CustomEvent('cust:extra', { bubbles: true, detail: { extra } }));
@@ -620,52 +650,64 @@ fields.filter(f => f.type === 'select' && f.options).forEach(f => {
     // --- TEXT POR PIEZA ---
     // Un input por pieza; se guarda en un solo valor: "Pieza 1: Ana | Pieza 2: Luis"
     function syncPieceText(field: CustomizationField): void {
+      // Cuántas piezas tiene SU grupo, no las del primero. Con corazones y
+      // piedritas, usar una cuenta global guardaría textos de piezas que la
+      // clienta no eligió, o se comería los que sí.
+      const grupo = piecesFieldForText(field, fields);
+      const cuantas = grupo ? piezasElegidas[grupo.id]! : 0;
       const parts: string[] = [];
       section!.querySelectorAll<HTMLInputElement>(`.cust-piece-input[data-field-id="${field.id}"]`).forEach(inp => {
         const n = Number(inp.dataset.piece);
         const text = inp.value.trim();
-        if (n <= currentPieces && text) parts.push(`Pieza ${n}: ${text}`);
+        if (n <= cuantas && text) parts.push(`Pieza ${n}: ${text}`);
       });
       if (parts.length > 0) values[field.id] = { fieldId: field.id, label: field.label, type: 'text', value: parts.join(' | ') };
       else delete values[field.id];
     }
 
-    const perPieceFields = piecesCfg ? fields.filter(f => f.type === 'text' && f.perPiece) : [];
+    const perPieceFields = piecesFields.length ? fields.filter(f => f.type === 'text' && f.perPiece) : [];
     perPieceFields.forEach(field => {
       section!.querySelectorAll<HTMLInputElement>(`.cust-piece-input[data-field-id="${field.id}"]`).forEach(inp => {
         inp.addEventListener('input', () => { syncPieceText(field); syncValues(); });
       });
     });
 
-    // --- PIECES FIELD ---
-    if (piecesField && piecesCfg) {
-      values[piecesField.id] = { fieldId: piecesField.id, label: piecesField.label, type: 'pieces', value: String(currentPieces) };
+    // --- PIECES FIELDS ---
+    piecesFields.forEach(grupo => {
+      values[grupo.id] = { fieldId: grupo.id, label: grupo.label, type: 'pieces', value: String(piezasElegidas[grupo.id]) };
 
-      section.querySelectorAll<HTMLButtonElement>(`.pieces-btn[data-field-id="${piecesField.id}"]`).forEach(btn => {
+      section!.querySelectorAll<HTMLButtonElement>(`.pieces-btn[data-field-id="${grupo.id}"]`).forEach(btn => {
         btn.addEventListener('click', () => {
           const n = Number(btn.dataset.pieces);
           if (!Number.isFinite(n)) return;
-          currentPieces = n;
+          piezasElegidas[grupo.id] = n;
 
-          section!.querySelectorAll('.pieces-btn').forEach(b => {
+          // Solo los botones DE ESTE grupo. Sin el filtro por data-field-id,
+          // elegir 5 corazones deseleccionaba también las piedritas y la
+          // clienta veía su elección borrarse sola.
+          section!.querySelectorAll(`.pieces-btn[data-field-id="${grupo.id}"]`).forEach(b => {
             const on = b === btn;
             b.classList.toggle('selected', on);
             b.setAttribute('aria-checked', on ? 'true' : 'false');
           });
 
-          // Mostrar tantos campos de texto como piezas
-          section!.querySelectorAll<HTMLElement>('.piece-input-row').forEach(row => {
-            row.classList.toggle('hidden', Number(row.dataset.pieceRow) > currentPieces);
+          // Mostrar tantos renglones de texto como piezas, solo en los campos
+          // que le llevan la cuenta a ESTE grupo.
+          perPieceFields.forEach(txt => {
+            if (piecesFieldForText(txt, fields)?.id !== grupo.id) return;
+            section!.querySelectorAll<HTMLElement>(`.piece-input-row[data-rows-for="${txt.id}"]`).forEach(row => {
+              row.classList.toggle('hidden', Number(row.dataset.pieceRow) > n);
+            });
           });
 
-          values[piecesField.id] = { fieldId: piecesField.id, label: piecesField.label, type: 'pieces', value: String(n) };
+          values[grupo.id] = { fieldId: grupo.id, label: grupo.label, type: 'pieces', value: String(n) };
           perPieceFields.forEach(syncPieceText);
           syncValues();
           emitExtra();
         });
       });
-      syncValues();
-    }
+    });
+    if (piecesFields.length) syncValues();
     emitExtra();
 
     // --- SELECT FIELDS ---

@@ -18,6 +18,9 @@ export interface CustomizationField {
   accept?: string[];        // MIME types, solo para type: "image"
   options?: string[];       // Solo para type: "select"
   perPiece?: boolean;       // Solo para type: "text": un texto por cada pieza elegida
+  piecesFieldId?: string;   // Solo para "text" con perPiece: a qué grupo de piezas sigue la cuenta.
+                            // Vacío = el primer grupo, que es como se comportaba
+                            // cuando solo podía haber uno.
   minPieces?: number;       // Solo para type: "pieces": piezas incluidas en el precio (y mínimo)
   maxPieces?: number;       // Solo para type: "pieces": máximo que puede elegir el cliente
   pricePerPiece?: number;   // Solo para type: "pieces": costo de cada pieza extra (MXN)
@@ -49,42 +52,108 @@ export function piecesConfig(field: Partial<CustomizationField>) {
   return { min, max, price };
 }
 
-/** Primer campo de piezas del producto (solo se toma en cuenta uno). */
+/** Todos los grupos de piezas del producto, en el orden en que se muestran. */
+export function findPiecesFields(fields: CustomizationField[]): CustomizationField[] {
+  return fields.filter(f => f.type === 'pieces');
+}
+
+/**
+ * Primer grupo de piezas.
+ *
+ * Se conserva porque un producto con un solo grupo —que son casi todos— se
+ * sigue leyendo igual, y porque es el grupo al que sigue un texto por pieza
+ * que no dice a cuál sigue.
+ */
 export function findPiecesField(fields: CustomizationField[]): CustomizationField | undefined {
   return fields.find(f => f.type === 'pieces');
 }
 
 /**
+ * A qué grupo de piezas le lleva la cuenta un campo de texto por pieza.
+ *
+ * Antes sobraba la pregunta porque solo podía haber un grupo. Ahora una
+ * pulsera puede llevar corazones y piedritas, y "un texto por cada pieza"
+ * tiene que decir de cuál de los dos. Sin `piecesFieldId` se toma el primero,
+ * que es exactamente lo que hacían los productos configurados hasta hoy.
+ */
+export function piecesFieldForText(
+  textField: CustomizationField,
+  fields: CustomizationField[]
+): CustomizationField | undefined {
+  const grupos = findPiecesFields(fields);
+  if (!grupos.length) return undefined;
+  if (textField.piecesFieldId) {
+    const elegido = grupos.find(g => g.id === textField.piecesFieldId);
+    // Si el grupo al que seguía se borró, se cae al primero en vez de dejar
+    // el campo sin cuenta: perder los textos del cliente es peor que seguir
+    // al grupo equivocado, y en el admin se ve y se corrige.
+    if (elegido) return elegido;
+  }
+  return grupos[0];
+}
+
+export interface ExtraDeGrupo {
+  fieldId: string;
+  label: string;
+  pieces: number;
+  incluidas: number;
+  extra: number;
+}
+
+/**
  * Cuánto se suma al precio unitario por la personalización elegida.
- * Hoy solo cuenta el número de piezas: (piezas - incluidas) × precio por pieza.
- * Sin valor de piezas (no personalizó, o venta de mostrador) no se cobra extra.
- * `error` trae el motivo si el valor no es válido (manipulado o fuera de rango).
+ *
+ * Suma TODOS los grupos de piezas: (piezas - incluidas) × precio por pieza de
+ * cada uno. Antes solo contaba el primero, que con un único grupo daba el
+ * mismo resultado; con una pulsera de corazones Y piedritas, el segundo grupo
+ * se habría regalado.
+ *
+ * Sin valor de piezas (no personalizó, o venta de mostrador) no se cobra
+ * extra. `error` trae el motivo del PRIMER grupo inválido (manipulado o fuera
+ * de rango) y en ese caso no se cobra nada: un valor manipulado invalida el
+ * renglón entero, no solo su grupo.
  */
 export function getCustomizationExtra(
   fields: CustomizationField[],
   values: unknown
-): { extra: number; pieces: number | null; error: string | null } {
-  const field = findPiecesField(fields);
-  if (!field) return { extra: 0, pieces: null, error: null };
+): { extra: number; pieces: number | null; error: string | null; desglose: ExtraDeGrupo[] } {
+  const grupos = findPiecesFields(fields);
+  const vacio = { extra: 0, pieces: null, error: null, desglose: [] as ExtraDeGrupo[] };
+  if (!grupos.length) return vacio;
+
   // Puede llegar como texto JSON (así se guarda en order_items)
   if (typeof values === 'string') {
     try { values = JSON.parse(values); } catch { values = null; }
   }
-  if (!Array.isArray(values)) return { extra: 0, pieces: null, error: null };
+  if (!Array.isArray(values)) return vacio;
 
-  const value = values.find((v: any) => v && v.fieldId === field.id);
-  if (!value || String((value as any).value ?? '').trim() === '') {
-    return { extra: 0, pieces: null, error: null };
+  let total = 0;
+  const desglose: ExtraDeGrupo[] = [];
+
+  for (const field of grupos) {
+    const value = values.find((v: any) => v && v.fieldId === field.id);
+    if (!value || String((value as any).value ?? '').trim() === '') continue;
+
+    const { min, max, price } = piecesConfig(field);
+    const raw = String((value as any).value).trim();
+    const pieces = Number(raw);
+    if (!/^\d+$/.test(raw) || pieces < min || pieces > max) {
+      return { extra: 0, pieces: null, error: `"${field.label}" debe ser entre ${min} y ${max}`, desglose: [] };
+    }
+
+    const extra = Math.round((pieces - min) * price * 100) / 100;
+    total += extra;
+    desglose.push({ fieldId: field.id, label: field.label, pieces, incluidas: min, extra });
   }
 
-  const { min, max, price } = piecesConfig(field);
-  const raw = String((value as any).value).trim();
-  const pieces = Number(raw);
-  if (!/^\d+$/.test(raw) || pieces < min || pieces > max) {
-    return { extra: 0, pieces: null, error: `"${field.label}" debe ser entre ${min} y ${max}` };
-  }
-
-  return { extra: Math.round((pieces - min) * price * 100) / 100, pieces, error: null };
+  return {
+    extra: Math.round(total * 100) / 100,
+    // Se mantiene por compatibilidad: las piezas del primer grupo que traiga
+    // valor. Para varios grupos hay que leer `desglose`.
+    pieces: desglose.length ? desglose[0]!.pieces : null,
+    error: null,
+    desglose,
+  };
 }
 
 /**
