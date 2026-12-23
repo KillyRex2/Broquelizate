@@ -1,7 +1,7 @@
 ---
 import NavBar from '@/components/shared/NavBar.astro';
 import '@/assets/styles/global.css'
-import { ClientRouter } from 'astro:transitions';
+import Navegacion from '@/components/shared/Navegacion.astro';
 import ToasterProvider from '@/components/shared/ToasterProvider';
 import Footer from '@/components/shared/Footer.astro';
 import MetaPixel from '@/components/MetaPixel.astro';
@@ -19,10 +19,8 @@ const { title = 'Broquelizate', ...seo } = Astro.props;
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<meta name="viewport" content="width=device-width" />
 		<Seo title={title} {...seo} />
-		<!-- Sin la barra de cierre, Astro trata todo lo que sigue como hijo
-		     de ClientRouter —que no pinta su contenido— y desaparece sin
-		     avisar. Por eso el píxel no salía en la portada. -->
-		<ClientRouter />
+		<slot name="head" />
+		<Navegacion />
 		<MetaPixel />
 	</head>
 	<body>
