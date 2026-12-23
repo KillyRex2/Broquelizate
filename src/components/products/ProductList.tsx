@@ -63,6 +63,12 @@ export const ProductList = ({ products, showOutOfStock = false }: Props) => {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
 
+        @media (max-width: 640px) {
+          .products-grid {
+            gap: 12px;
+          }
+        }
+
         @media (min-width: 1024px) {
           .products-grid {
             grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -71,7 +77,7 @@ export const ProductList = ({ products, showOutOfStock = false }: Props) => {
 
         [data-view="list"] .products-grid {
           grid-template-columns: minmax(0, 1fr);
-          gap: 16px;
+          gap: 12px;
         }
 
         /* Empty State */

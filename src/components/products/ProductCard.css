@@ -371,26 +371,175 @@
   opacity: 1;
 }
 
-@media (max-width: 768px) {
+/* En pantallas táctiles no hay cursor: al tocar la tarjeta, el navegador dejaba
+   pegados el velo "Ver detalles" y el levantamiento. */
+@media (hover: none) {
+  .image-overlay,
+  .card-glow {
+    display: none;
+  }
+
+  .product-card:hover {
+    transform: none;
+  }
+
+  .product-card:hover .product-image {
+    transform: none;
+  }
+}
+
+/* ── Vista de lista ──
+   La foto a un lado y los datos al otro. Antes solo cambiaba a una columna, y
+   en computadora cada foto medía casi mil píxeles. */
+[data-view="list"] .product-card {
+  flex-direction: row;
+}
+
+[data-view="list"] .image-container {
+  flex: none;
+  width: 240px;
+  min-height: 240px;
+  aspect-ratio: auto;
+}
+
+[data-view="list"] .product-image {
+  position: absolute;
+  inset: 0;
+}
+
+[data-view="list"] .card-content {
+  min-width: 0;
+}
+
+/* ── Celular ──
+   Dos piezas por fila. La foto y el nombre ya llevan a la ficha, así que "Ver
+   más" sobra y el carrito se queda a la mano junto al precio. */
+@media (max-width: 640px) {
+  .product-card,
+  .card-glow {
+    border-radius: 16px;
+  }
+
   .card-content {
-    padding: 20px;
+    padding: 10px 12px 12px;
+    gap: 4px;
+  }
+
+  .product-category {
+    max-width: 100%;
+    display: block;
+    padding: 0;
+    background: none;
+    border: none;
+    font-size: 0.66rem;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .product-name {
-    font-size: 1rem;
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+
+  .price-row {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 2px;
+    min-height: 44px;
+    padding: 4px 48px 0 0;
+  }
+
+  .price-container {
+    flex-wrap: wrap;
+    gap: 0 6px;
   }
 
   .current-price {
-    font-size: 1.3rem;
+    font-size: 1.05rem;
+    font-weight: 800;
+  }
+
+  .original-price {
+    font-size: 0.8rem;
+  }
+
+  .stock-badge {
+    padding: 0;
+    background: none;
+    gap: 4px;
+    font-size: 0.72rem;
+  }
+
+  .stock-badge.in-stock {
+    background: none;
+    color: #15803d;
+  }
+
+  .stock-badge.out-stock {
+    background: none;
   }
 
   .actions {
-    flex-direction: column;
+    position: absolute;
+    right: 10px;
+    bottom: 12px;
+    margin: 0;
+  }
+
+  .btn-primary {
+    display: none;
   }
 
   .btn-cart {
-    width: 100%;
-    height: auto;
-    padding: 14px;
+    width: 44px;
+    height: 44px;
+    border-width: 1px;
+    border-radius: 12px;
+  }
+
+  .badges {
+    top: 8px;
+    left: 8px;
+  }
+
+  .badge {
+    padding: 4px 8px;
+    font-size: 0.66rem;
+    border-radius: 7px;
+  }
+
+  .image-dots {
+    bottom: 8px;
+    gap: 5px;
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+  }
+
+  .dot.active {
+    width: 16px;
+  }
+
+  .cart-toast {
+    top: 8px;
+    bottom: auto;
+    padding: 6px 12px;
+    font-size: 0.72rem;
+  }
+
+  [data-view="list"] .image-container {
+    width: 124px;
+    min-height: 124px;
+  }
+
+  [data-view="list"] .product-name {
+    font-size: 0.95rem;
   }
 }
