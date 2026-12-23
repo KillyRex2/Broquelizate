@@ -1,65 +1,17 @@
+// src/actions/admin/paypal.ts
+//
+// Pago con PayPal. El pedido se guarda como pendiente antes de abrir la ventana
+// de PayPal, y se cobra y se confirma aquí en una sola llamada: si la clienta
+// cierra la página a la mitad, el servidor termina igual (ver utils/cobros).
 import { defineAction, ActionError } from 'astro:actions';
 import { z } from 'astro:schema';
 import { CheckoutError, priceCheckout, toIncomingItems, AMOUNT_TOLERANCE, formatMXN } from '@/utils/checkout';
-// --- Constantes de Configuración ---
-const PAYPAL_CLIENT_ID = import.meta.env.PUBLIC_PAYPAL_CLIENT_ID;
-const PAYPAL_CLIENT_SECRET = import.meta.env.PAYPAL_CLIENT_SECRET;
-// ✅ CORRECCIÓN: Se actualiza la URL al endpoint de producción de PayPal.
-const PAYPAL_API_BASE = 'https://api-m.paypal.com'; 
+import { aplicarPago, cerrarIntentoAnterior, guardarPedidoEnEspera, limpiarDireccion, pedidoDelPago } from '@/utils/cobros';
+import { esVenta } from '@/utils/order-status';
+import { capturarOrdenPaypal, crearOrdenPaypal } from '@/utils/paypal';
 
-// --- Función Auxiliar para Autenticación ---
-// Obtiene un token de acceso de la API de PayPal.
-async function getPayPalAccessToken() {
-  if (!PAYPAL_CLIENT_ID || !PAYPAL_CLIENT_SECRET) {
-    throw new Error('Credenciales de PayPal no configuradas en las variables de entorno.');
-  }
+const sitio = (url: URL) => import.meta.env.PUBLIC_SITE_URL || url.origin;
 
-  const auth = Buffer.from(`${PAYPAL_CLIENT_ID}:${PAYPAL_CLIENT_SECRET}`).toString('base64');
-
-  const response = await fetch(`${PAYPAL_API_BASE}/v1/oauth2/token`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      'Authorization': `Basic ${auth}`,
-    },
-    body: 'grant_type=client_credentials',
-  });
-
-  if (!response.ok) {
-    const errorBody = await response.text();
-    console.error('Error al obtener token de PayPal:', errorBody);
-    throw new Error('No se pudo autenticar con PayPal.');
-  }
-
-  const data = await response.json();
-  return data.access_token;
-}
-
-/**
- * Consulta una orden de PayPal y devuelve cuánto se capturó realmente.
- * La usa /api/create-order para verificar el pago antes de registrar el pedido.
- */
-export async function getPaypalPayment(orderId: string): Promise<{ ok: boolean; amount: number; status: string }> {
-  const accessToken = await getPayPalAccessToken();
-  const response = await fetch(`${PAYPAL_API_BASE}/v2/checkout/orders/${encodeURIComponent(orderId)}`, {
-    headers: { 'Authorization': `Bearer ${accessToken}` },
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    console.error('Error consultando orden de PayPal:', data);
-    return { ok: false, amount: 0, status: 'UNKNOWN' };
-  }
-
-  const captures = (data.purchase_units || [])
-    .flatMap((u: any) => u?.payments?.captures || [])
-    .filter((c: any) => c?.status === 'COMPLETED' && c?.amount?.currency_code === 'MXN');
-  const amount = captures.reduce((s: number, c: any) => s + (parseFloat(c.amount.value) || 0), 0);
-
-  return { ok: data.status === 'COMPLETED' && amount > 0, amount, status: data.status };
-}
-
-// --- Acción para Crear una Orden en PayPal ---
-// El monto lo calcula el servidor (antes se cobraba el `total` del navegador).
 export const createPaypalOrder = defineAction({
   accept: 'json',
   input: z.object({
@@ -71,108 +23,80 @@ export const createPaypalOrder = defineAction({
       combinationId: z.string().nullish(),
       variantId: z.string().nullish(),
     }).passthrough()).min(1, 'El carrito está vacío.'),
+    customerEmail: z.string({ required_error: 'Recarga la página para continuar con tu pago.' }).trim().min(1, 'Falta tu correo.'),
+    customerName: z.string().optional(),
+    shippingAddress: z.record(z.unknown()).optional(),
     deliveryMethod: z.string().optional(),
     shippingInfo: z.object({
       quoteId: z.string().nullish(),
       carrier: z.string().nullish(),
       service: z.string().nullish(),
     }).passthrough().nullish(),
-    postalCode: z.string().optional(),
+    /** Referencia del intento anterior de esta misma compra, si hubo. */
+    reference: z.string().nullish(),
   }),
-  handler: async (input) => {
-    let total: number;
+  handler: async (input, context) => {
     try {
+      const customerEmail = context.locals.user?.email || input.customerEmail;
+      const customerName = input.customerName ?? '';
+      const direccion = limpiarDireccion(input.shippingAddress, customerName);
       const checkout = await priceCheckout({
         products: toIncomingItems(input.products),
         deliveryMethod: input.deliveryMethod,
         shipping: input.shippingInfo,
-        destinationPostalCode: input.postalCode,
+        destinationPostalCode: direccion.postalCode,
         checkStock: true,
       });
-      total = checkout.total;
+
+      if (input.total != null && Math.abs(input.total - checkout.total) > AMOUNT_TOLERANCE) {
+        throw new CheckoutError(`El total de tu pedido cambió a ${formatMXN(checkout.total)}. Recarga la página para ver el monto actualizado.`);
+      }
+
+      const yaPagado = await cerrarIntentoAnterior(input.reference, checkout.total, sitio(context.url));
+      if (yaPagado) return { alreadyPaid: true as const, orderId: yaPagado.id };
+
+      const referencia = crypto.randomUUID();
+      const paypalOrderId = await crearOrdenPaypal(checkout.total, referencia);
+      await guardarPedidoEnEspera({
+        metodo: 'paypal', paymentId: paypalOrderId, referencia, checkout, customerEmail, customerName,
+        shippingAddress: direccion,
+      });
+      return { alreadyPaid: false as const, paypalOrderId, reference: referencia };
     } catch (e) {
       if (e instanceof CheckoutError) throw new ActionError({ code: 'BAD_REQUEST', message: e.message });
-      throw e;
-    }
-
-    if (input.total != null && Math.abs(input.total - total) > AMOUNT_TOLERANCE) {
-      throw new ActionError({
-        code: 'BAD_REQUEST',
-        message: `El total de tu pedido cambió a ${formatMXN(total)}. Recarga la página para ver el monto actualizado.`,
-      });
-    }
-
-    try {
-      const accessToken = await getPayPalAccessToken();
-      const url = `${PAYPAL_API_BASE}/v2/checkout/orders`;
-
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({
-          intent: 'CAPTURE',
-          purchase_units: [{
-            amount: {
-              currency_code: 'MXN', // Moneda
-              value: total.toFixed(2), // Total del carrito, formateado a 2 decimales
-            },
-          }],
-        }),
-      });
-      
-      const data = await response.json();
-
-      if (!response.ok) {
-        console.error('Error de la API de PayPal al crear orden:', data);
-        throw new Error(data.message || 'Error al crear la orden en PayPal.');
-      }
-      
-      return { orderId: data.id, total };
-
-    } catch (error) {
-      console.error("Error en createPaypalOrder:", error);
-      // Lanza el error para que el frontend lo capture y muestre un mensaje
-      throw error; 
+      console.error('Error en createPaypalOrder:', e);
+      throw new ActionError({ code: 'INTERNAL_SERVER_ERROR', message: 'No se pudo iniciar el pago con PayPal. No se te cobró nada; intenta de nuevo.' });
     }
   },
 });
 
-// --- Acción para Capturar el Pago ---
 export const capturePaypalOrder = defineAction({
-    accept: 'json',
-    input: z.object({
-      orderId: z.string(),
-    }),
-    handler: async ({ orderId }) => {
-      try {
-        const accessToken = await getPayPalAccessToken();
-        const url = `${PAYPAL_API_BASE}/v2/checkout/orders/${orderId}/capture`;
-  
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${accessToken}`,
-          },
-        });
-  
-        const data = await response.json();
-  
-        if (!response.ok || data.status !== 'COMPLETED') {
-          console.error('Error de la API de PayPal al capturar pago:', data);
-          throw new Error(data.message || 'No se pudo capturar el pago.');
-        }
+  accept: 'json',
+  input: z.object({ orderId: z.string() }),
+  handler: async ({ orderId }, context) => {
+    // Sin pedido que lo espere, no se cobra.
+    const pedido = await pedidoDelPago('paypal', orderId);
+    if (!pedido || pedido.status === 'cancelled') {
+      throw new ActionError({ code: 'BAD_REQUEST', message: 'Este pago ya no está vigente y no se te cobró nada. Recarga la página e intenta de nuevo.' });
+    }
+    const listo = { orderId: pedido.id, orderNumber: pedido.orderNumber };
+    if (esVenta(pedido.status)) return listo;
 
-        // El pago fue exitoso
-        return { success: true, details: data };
-  
-      } catch (error) {
-        console.error("Error en capturePaypalOrder:", error);
-        throw error;
-      }
-    },
+    let resultado;
+    try {
+      resultado = await aplicarPago(pedido, await capturarOrdenPaypal(orderId), sitio(context.url));
+    } catch (e) {
+      console.error('Error en capturePaypalOrder:', orderId, e);
+      // Puede haberse cobrado sin que llegara la respuesta: no se invita a pagar otra vez.
+      throw new ActionError({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: `No pudimos confirmar tu pago con PayPal. Antes de volver a pagar, revisa tu correo o escríbenos con tu número de pedido: ${pedido.orderNumber}.`,
+      });
+    }
+    if (resultado === 'sin-pagar') {
+      throw new ActionError({ code: 'BAD_REQUEST', message: 'PayPal no pudo cobrar con ese método y no se te cobró nada. Prueba con otra tarjeta o cuenta.' });
+    }
+    // 'en-proceso' también pasa: la página del pedido dice que falta confirmarse.
+    return listo;
+  },
 });
-

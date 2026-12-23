@@ -16,6 +16,7 @@ import { priceItems, createPendingOrder, type IncomingItem } from '@/utils/merca
 import { normalizeAdHoc, adHocTotal, type PosAdHocItem } from '@/utils/pos-adhoc';
 import { chargedShipping } from '@/utils/shipping';
 import { CheckoutError, resolveShipping } from '@/utils/checkout';
+import { limpiarDireccion } from '@/utils/cobros';
 import { STORE_PICKUP, normalizeDeliveryMethod } from '@/utils/store';
 
 interface PreferenceRequest {
@@ -134,7 +135,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       shippingCost,
       customerEmail: body.customerEmail,
       customerName: body.customerName || body.customerEmail,
-      shippingAddress: body.shippingAddress ?? {},
+      // En el mostrador la dirección lleva además los cargos extra de la venta.
+      shippingAddress: channel === 'online'
+        ? limpiarDireccion(body.shippingAddress, body.customerName)
+        : body.shippingAddress ?? {},
       shippingInfo,
       clientId: body.clientId ?? null,
       channel,

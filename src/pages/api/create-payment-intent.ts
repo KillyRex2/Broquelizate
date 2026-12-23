@@ -1,22 +1,16 @@
 // src/pages/api/create-payment-intent.ts
 //
-// El monto del PaymentIntent lo calcula el SERVIDOR (priceCheckout):
-// precios desde la base + envío desde la cotización guardada.
-// Antes se cobraba el `total` que mandaba el navegador, que es
-// manipulable (se podía pagar $1 por un pedido completo).
+// Empieza un pago con tarjeta.
+//
+// El monto lo calcula el SERVIDOR (priceCheckout): precios desde la base + envío
+// desde la cotización guardada. Y el pedido queda guardado como pendiente ANTES
+// de contestar: sin la respuesta el navegador no puede cobrar, así que no hay
+// forma de que exista un cobro sin su pedido (ver utils/cobros).
 import type { APIRoute } from 'astro';
-import Stripe from 'stripe';
+import type Stripe from 'stripe';
 import { CheckoutError, priceCheckout, toIncomingItems, AMOUNT_TOLERANCE, formatMXN } from '@/utils/checkout';
-
-interface ShippingAddress {
-  line1?: string;
-  line2?: string;
-  city?: string;
-  state?: string;
-  postal_code?: string;
-  country?: string;
-  phone?: string;
-}
+import { cerrarIntentoAnterior, guardarPedidoEnEspera, limpiarDireccion } from '@/utils/cobros';
+import { getStripe, pagosStripe } from '@/utils/stripe';
 
 interface PaymentIntentRequest {
   products: unknown[];
@@ -24,40 +18,53 @@ interface PaymentIntentRequest {
   total?: number;
   customerEmail: string;
   customerName?: string;
-  shippingAddress?: ShippingAddress;
+  shippingAddress?: Record<string, unknown>;
   shippingInfo?: { quoteId?: string; carrier?: string; service?: string } | null;
   /** 'delivery' | 'pickup' */
   deliveryMethod?: string;
+  /** Referencia del intento anterior de esta misma compra, si hubo. */
+  reference?: string;
 }
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
-export const POST: APIRoute = async ({ request }) => {
-  const stripeSecret = import.meta.env.STRIPE_SECRET_KEY;
-  if (!stripeSecret) {
+/** Busca el cliente en Stripe por correo o lo crea. Si falla, se cobra sin él. */
+async function clienteDeStripe(
+  stripe: Stripe, email: string, name: string, phone: string | undefined, address: Stripe.AddressParam | undefined,
+): Promise<string | undefined> {
+  try {
+    const { data: [existente] } = await stripe.customers.list({ email, limit: 1 });
+    if (!existente) return (await stripe.customers.create({ email, name: name || undefined, phone, address })).id;
+    if (name && existente.name !== name) await stripe.customers.update(existente.id, { name });
+    return existente.id;
+  } catch (e) {
+    console.warn('⚠️ No se pudo crear/buscar cliente:', e);
+    return undefined;
+  }
+}
+
+export const POST: APIRoute = async ({ request, locals }) => {
+  const stripe = getStripe();
+  if (!stripe) {
     console.error('❌ STRIPE_SECRET_KEY no está configurada');
     return json({ error: 'Stripe no está configurado correctamente' }, 500);
   }
 
-  const stripe = new Stripe(stripeSecret, {
-    apiVersion: "2025-04-30.basil",
-  });
-
   try {
     const body: PaymentIntentRequest = await request.json();
-    const customerEmail = String(body.customerEmail || '').trim();
-    const customerName = body.customerName || '';
-    const shippingAddress: ShippingAddress = body.shippingAddress || {};
-
+    const siteUrl = import.meta.env.PUBLIC_SITE_URL || new URL(request.url).origin;
+    // Con sesión, el pedido queda en su cuenta aunque haya escrito otro correo.
+    const customerEmail = String((locals as any)?.user?.email || body.customerEmail || '').trim();
+    const customerName = String(body.customerName || '').trim();
     if (!customerEmail) return json({ error: 'El email del cliente es requerido' }, 400);
 
-    // ── Total real, calculado aquí ──
+    const direccion = limpiarDireccion(body.shippingAddress, customerName);
     const checkout = await priceCheckout({
       products: toIncomingItems(body.products),
       deliveryMethod: body.deliveryMethod,
       shipping: body.shippingInfo,
-      destinationPostalCode: shippingAddress.postal_code,
+      destinationPostalCode: direccion.postalCode,
       checkStock: true, // sin existencias no se cobra
     });
 
@@ -70,112 +77,65 @@ export const POST: APIRoute = async ({ request }) => {
       }, 409);
     }
 
-    const isPickup = checkout.deliveryMethod === 'pickup';
-    const amountInCents = Math.round(checkout.total * 100);
+    const yaPagado = await cerrarIntentoAnterior(body.reference, checkout.total, siteUrl);
+    if (yaPagado) return json({ alreadyPaid: true, orderId: yaPagado.id });
 
-    // Metadata (máx. 500 caracteres por valor)
-    let productsMetadata = JSON.stringify(checkout.items.map(i => ({
-      id: i.productId, q: i.quantity, c: i.combinationId || null, p: i.unitPrice,
-    })));
-    if (productsMetadata.length > 450) {
-      productsMetadata = JSON.stringify(checkout.items.map(i => ({ id: i.productId, q: i.quantity })));
-    }
-    if (productsMetadata.length > 490) productsMetadata = `${checkout.items.length} productos`;
+    // En "Recoger en tienda" no hay domicilio del cliente
+    const address: Stripe.AddressParam | undefined = checkout.deliveryMethod === 'pickup' ? undefined : {
+      line1: direccion.streetAddress || '',
+      line2: direccion.neighborhood,
+      city: direccion.city,
+      state: direccion.state,
+      postal_code: direccion.postalCode,
+      country: 'MX',
+    };
 
-    // Crear o buscar cliente en Stripe
-    let customer: Stripe.Customer | null = null;
-    try {
-      const existingCustomers = await stripe.customers.list({ email: customerEmail, limit: 1 });
-      if (existingCustomers.data.length > 0) {
-        customer = existingCustomers.data[0];
-        if (customerName && customer.name !== customerName) {
-          customer = await stripe.customers.update(customer.id, { name: customerName });
-        }
-      } else {
-        customer = await stripe.customers.create({
-          email: customerEmail,
-          name: customerName || undefined,
-          // En "Recoger en tienda" no hay domicilio del cliente
-          address: isPickup ? undefined : {
-            line1: shippingAddress.line1 || '',
-            line2: shippingAddress.line2 || undefined,
-            city: shippingAddress.city,
-            state: shippingAddress.state,
-            postal_code: shippingAddress.postal_code,
-            country: shippingAddress.country || 'MX',
-          },
-          phone: shippingAddress.phone || undefined,
-        });
-      }
-    } catch (customerError) {
-      console.warn('⚠️ No se pudo crear/buscar cliente:', customerError);
-    }
-
-    const paymentIntentData: Stripe.PaymentIntentCreateParams = {
-      amount: amountInCents,
+    const referencia = crypto.randomUUID();
+    const paymentIntent = await stripe.paymentIntents.create({
+      amount: Math.round(checkout.total * 100),
       currency: 'mxn',
-      automatic_payment_methods: {
-        enabled: true,
-        allow_redirects: 'never',
-      },
+      automatic_payment_methods: { enabled: true, allow_redirects: 'never' },
       receipt_email: customerEmail,
       description: `Pedido Broquelizate - ${checkout.itemsCount} producto(s)`,
+      // Para encontrarlo desde el panel de Stripe. El detalle está en el pedido.
       metadata: {
-        products: productsMetadata,
-        subtotal: checkout.subtotal.toString(),
-        shipping_cost: checkout.shipping.shippingCost.toString(),
-        shipping_carrier: checkout.shipping.carrier || 'N/A',
-        shipping_service: checkout.shipping.service || 'N/A',
-        shipping_days: checkout.shipping.deliveryDays?.toString() || 'N/A',
-        shipping_quote_id: body.shippingInfo?.quoteId || 'N/A',
+        reference: referencia,
+        subtotal: String(checkout.subtotal),
+        shipping_cost: String(checkout.shipping.shippingCost),
         delivery_method: checkout.deliveryMethod,
         customer_email: customerEmail,
       },
-      shipping: isPickup ? undefined : {
-        address: {
-          line1: shippingAddress.line1 || '',
-          line2: shippingAddress.line2 || undefined,
-          city: shippingAddress.city,
-          state: shippingAddress.state,
-          postal_code: shippingAddress.postal_code,
-          country: shippingAddress.country || 'MX',
-        },
+      customer: await clienteDeStripe(stripe, customerEmail, customerName, direccion.phone, address),
+      shipping: address && {
+        address,
         name: customerName || customerEmail,
         carrier: checkout.shipping.carrier || undefined,
-        phone: shippingAddress.phone || undefined,
+        phone: direccion.phone,
       },
-    };
-
-    if (customer) paymentIntentData.customer = customer.id;
-
-    const paymentIntent = await stripe.paymentIntents.create(paymentIntentData);
-
-    console.log('✅ PaymentIntent creado:', {
-      id: paymentIntent.id,
-      amount: paymentIntent.amount,
-      status: paymentIntent.status,
     });
+
+    let pedido;
+    try {
+      pedido = await guardarPedidoEnEspera({
+        metodo: 'card', paymentId: paymentIntent.id, referencia, checkout, customerEmail, customerName,
+        shippingAddress: direccion,
+      });
+    } catch (e) {
+      // Sin pedido no se entrega la llave para cobrar.
+      await pagosStripe.anular(paymentIntent.id).catch(() => {});
+      throw e;
+    }
 
     return json({
       clientSecret: paymentIntent.client_secret,
-      paymentIntentId: paymentIntent.id,
-      amount: paymentIntent.amount,
-      currency: paymentIntent.currency,
+      reference: referencia,
+      orderId: pedido.orderId,
+      orderNumber: pedido.orderNumber,
       total: checkout.total,
     });
   } catch (error: any) {
-    if (error instanceof CheckoutError) {
-      return json({ error: error.message }, error.status);
-    }
-
+    if (error instanceof CheckoutError) return json({ error: error.message }, error.status);
     console.error('❌ Error creando PaymentIntent:', error);
-
-    if (error.type === 'StripeCardError') {
-      return json({ error: error.message || 'Error con la tarjeta' }, 400);
-    }
-    if (error.type === 'StripeInvalidRequestError') {
-      return json({ error: 'Solicitud inválida: ' + (error.message || 'Error desconocido') }, 400);
-    }
-    return json({ error: error.message || 'Error al procesar el pago' }, 500);
+    return json({ error: 'No pudimos iniciar tu pago. No se te cobró nada; intenta de nuevo.' }, 500);
   }
 };
