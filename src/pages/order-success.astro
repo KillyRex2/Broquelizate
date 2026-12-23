@@ -3,7 +3,6 @@
 import ProductsLayout from "@/layouts/ProductsLayout.astro";
 import { Formatter } from "@/utils";
 import { optimizeImage, IMG_WIDTH } from '@/utils/images';
-import Stripe from 'stripe';
 import OrderTracking from '@/components/OrderTracking.astro';
 import { actions } from 'astro:actions';
 import CheckoutProgress from '@/components/shared/CheckoutProgressBar.astro';
@@ -11,9 +10,7 @@ import { formatDate } from '@/utils/datetime';
 import { getOrderDetails } from '@/utils/order-details';
 import { getSession } from 'auth-astro/server';
 import { accesoAPedido, type MotivoAcceso } from '@/utils/order-access';
-
-const STRIPE_SECRET_KEY = import.meta.env.STRIPE_SECRET_KEY;
-const stripe = new Stripe(STRIPE_SECRET_KEY);
+import { confirmarAlVolver, type ResultadoDeCobro } from '@/utils/cobros';
 
 interface NormalizedProduct {
   id: string;
@@ -56,21 +53,11 @@ let orderDetails: OrderDetails | null = null;
 let errorMessage: string | null = null;
 let motivoAcceso: MotivoAcceso = 'reciente';
 let trackingInfo: any = null;
+/** Solo para tarjeta y PayPal que siguen pendientes. */
+let cobro: ResultadoDeCobro | null = null;
 
-// Limpiar carrito via Astro cookies (server-side safe).
-//
-// sameSite explícito y del mismo valor que usa cart-cookies.ts al escribirla
-// desde el navegador. Son los dos únicos sitios que tocan esta cookie, y
-// dejar el atributo implícito aquí es justo cómo se coló el bug que vaciaba
-// el checkout al volver de Mercado Pago: conviene que se lean iguales.
-Astro.cookies.set('cart', '[]', {
-  path: '/',
-  maxAge: 60 * 60 * 24 * 30,
-  sameSite: 'lax',
-});
-
-const sessionId = Astro.url.searchParams.get('session_id');
-let orderIdParam = Astro.url.searchParams.get('order_id');
+const siteUrl = import.meta.env.PUBLIC_SITE_URL || Astro.url.origin;
+const orderIdParam = Astro.url.searchParams.get('order_id');
 
 // ── Retorno de Mercado Pago ──
 // MP regresa con external_reference, no con order_id. Se le pregunta a
@@ -91,7 +78,13 @@ if (extRef && !orderIdParam) {
       .from(orders)
       .where(eq(orders.externalReference, extRef));
 
-    if (found) return Astro.redirect(`/order-success?order_id=${found.id}`);
+    if (found) {
+      // El carrito se vacía solo al volver de pagar. Antes se vaciaba en cada
+      // visita, así que abrir un pedido viejo desde "Mis pedidos" borraba el
+      // carrito de la compra siguiente. Con tarjeta y PayPal lo vacía el checkout.
+      Astro.cookies.delete('cart', { path: '/' });
+      return Astro.redirect(`/order-success?order_id=${found.id}`);
+    }
     errorMessage = 'No encontramos tu pedido. Escríbenos por WhatsApp con tu comprobante.';
   } catch (e) {
     console.error('❌ Retorno MP:', e);
@@ -101,6 +94,10 @@ if (extRef && !orderIdParam) {
 
 try {
   if (orderIdParam) {
+    // Tarjeta y PayPal: el pago se confirma aquí, antes de enseñar el pedido. Si
+    // el webhook ya lo hizo, no repite nada.
+    cobro = await confirmarAlVolver(orderIdParam, siteUrl);
+
     // Antes esto le hacía fetch por HTTP a /api/get-order, o sea una vuelta
     // completa por la red para que el servidor se preguntara algo a sí
     // mismo. Y obligaba a que ese endpoint fuera público, con todos los
@@ -175,22 +172,7 @@ try {
         };
       }
     } else { throw new Error("No se pudo cargar la orden"); }
-  } else if (sessionId) {
-    const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['line_items.data.price.product'] });
-    const products = session.line_items?.data.map(item => {
-      const product = item.price?.product as Stripe.Product;
-      return { id: product.id || "", name: item.description || product.name, price: item.price?.unit_amount ? item.price.unit_amount / 100 : 0, quantity: item.quantity || 1, image: product.images?.[0] || null, variantDescription: null, variantSku: null, variantImage: null, weight: 100 };
-    }) || [];
-    const total = session.amount_total ? session.amount_total / 100 : 0;
-    const sa = session.customer_details?.address;
-    orderDetails = {
-      orderId: session.id.substring(0, 8).toUpperCase(),
-      date: formatDate(session.created * 1000, { year: 'numeric', month: 'long', day: 'numeric' }),
-      products, shipping: { method: "Envío Estándar", cost: session.shipping_cost?.amount_total ? session.shipping_cost.amount_total / 100 : 0, address: sa?.line1 || "N/A", city: sa?.city || undefined, state: sa?.state || undefined, postalCode: sa?.postal_code || undefined },
-      customer: { name: session.customer_details?.name || "Cliente", email: session.customer_details?.email || "N/A", phone: session.customer_details?.phone || undefined },
-      subtotal: total, total, paymentStatus: session.payment_status === "paid" ? "paid" : "pending", paymentMethod: 'Tarjeta'
-    };
-  } else { errorMessage = "No se encontró ID de sesión ni ID de pedido"; }
+  } else { errorMessage = "Falta el número de pedido en el enlace"; }
 
   if (orderDetails?.trackingNumber && orderDetails?.carrier) {
     try {
@@ -215,13 +197,22 @@ const AVISO_PAGO = {
     titulo: 'Estamos esperando tu pago',
     texto: 'Recibimos tu pedido. Si pagas en OXXO o por transferencia, puede tardar en reflejarse. Te avisamos por correo en cuanto se confirme.',
   },
+  confirming: {
+    titulo: 'Estamos confirmando tu pago',
+    texto: 'Recibimos tu pedido y tu banco o PayPal todavía no nos lo confirma. No vuelvas a pagar: te avisamos por correo en cuanto quede.',
+  },
   failed: {
     titulo: 'Tu pago no se completó',
     texto: 'Este pedido no se cobró. Puedes intentarlo de nuevo desde la tienda o escribirnos por WhatsApp.',
   },
 } as const;
 const pagado = orderDetails?.paymentStatus === 'paid';
-const aviso = AVISO_PAGO[orderDetails?.paymentStatus ?? 'paid'];
+// Un pendiente de tarjeta no es un OXXO: o se está confirmando, o no se cobró.
+const aviso = AVISO_PAGO[
+  cobro === 'sin-pagar' ? 'failed'
+  : cobro && cobro !== 'pagado' ? 'confirming'
+  : orderDetails?.paymentStatus ?? 'paid'
+];
 
 const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) || 0;
 ---

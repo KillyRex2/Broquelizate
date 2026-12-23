@@ -2,11 +2,11 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro:schema';
 import { db, orders, order_items, User } from 'astro:db';
-import { eq, and } from 'astro:db';
+import { eq, and, desc } from 'astro:db';
 import { getSession } from 'auth-astro/server';
 import { assertAdmin } from '../_guard';
 import { saveQuote } from '@/utils/checkout';
-import { estaSinPagar, movimientoPorEstado } from '@/utils/order-status';
+import { esSoloIntento, estaSinPagar, movimientoPorEstado } from '@/utils/order-status';
 
 // ============================================
 // CONFIGURACIÓN DE API
@@ -859,11 +859,11 @@ export const getUserShipments = defineAction({
       : { userId: undefined, clientId: undefined, customerEmail: sessionEmail };
 
     try {
-      const userOrders = await getOrdersFromDatabase(
+      const userOrders = (await getOrdersFromDatabase(
         criteria.userId,
         criteria.clientId,
         criteria.customerEmail
-      );
+      )).filter(o => !esSoloIntento(o));
       
       console.log(`📦 Pedidos encontrados: ${userOrders.length}`);
 
@@ -1352,6 +1352,7 @@ async function getOrdersFromDatabase(
       .select()
       .from(orders)
       .where(whereConditions.length === 1 ? whereConditions[0] : and(...whereConditions))
+      .orderBy(desc(orders.createdAt))
       .all();
     
     console.log(`📦 Found ${userOrders.length} orders`);

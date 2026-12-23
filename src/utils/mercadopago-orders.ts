@@ -31,6 +31,8 @@ export interface IncomingItem {
   variantCombination?: unknown;
   variantSku?: string | null;
   customizationData?: unknown;
+  /** Imagen para grabar. El ticket y el detalle del pedido la leen de aquí. */
+  engraving?: unknown;
 }
 
 export interface PricedItem extends IncomingItem {
@@ -130,13 +132,12 @@ export async function priceItems(
   });
 }
 
-function makeOrderNumber(): string {
-  // ⚠️ Ajusta el formato al que ya uses en /api/create-order
+function makeOrderNumber(prefijo: string): string {
   // El sello lleva el día del negocio: con la fecha del servidor (UTC), los
   // pedidos de la tarde salían numerados con el día siguiente.
   const stamp = dayKey().replace(/-/g, '');
   const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
-  return `MP-${stamp}-${rand}`;
+  return `${prefijo}-${stamp}-${rand}`;
 }
 
 interface CreatePendingArgs {
@@ -161,6 +162,10 @@ interface CreatePendingArgs {
    * vengan.
    */
   adHocItems?: PosAdHocItem[];
+  /** Por defecto, Mercado Pago. 'card' y 'paypal' vienen de utils/cobros. */
+  paymentMethod?: string;
+  /** Id del pago en el proveedor, si ya existe al crear el pedido. */
+  paymentId?: string;
 }
 
 /** Crea el pedido en estado pendiente y devuelve sus totales */
@@ -175,7 +180,7 @@ export async function createPendingOrder(args: CreatePendingArgs) {
   const total = subtotal + shippingCost;
 
   const orderId = crypto.randomUUID();
-  const orderNumber = makeOrderNumber();
+  const orderNumber = makeOrderNumber(args.paymentMethod ? 'ORD' : 'MP');
 
   const orderRow = {
     id: orderId,
@@ -188,7 +193,8 @@ export async function createPendingOrder(args: CreatePendingArgs) {
     subtotal: toNum(subtotal),
     tax: 0,
     total: toNum(total),
-    paymentMethod: args.channel === 'pos' ? 'mercadopago-pos' : 'mercadopago',
+    paymentMethod: args.paymentMethod ?? (args.channel === 'pos' ? 'mercadopago-pos' : 'mercadopago'),
+    paymentId: args.paymentId ?? null,
     status: 'pending',
     createdAt: new Date(),
     clientId: args.clientId != null ? toNum(args.clientId) : null,
@@ -218,6 +224,7 @@ export async function createPendingOrder(args: CreatePendingArgs) {
     variantCombinationId: i.combinationId ? String(i.combinationId) : null,
     variantDescription: toText(i.variantCombination),
     customizationData: toText(i.customizationData),
+    engraving: toText(i.engraving),
   }));
 
   try {
@@ -245,10 +252,10 @@ export async function createPendingOrder(args: CreatePendingArgs) {
  * ya estaba en preparación o enviado lo regresaba a 'paid', volvía a descontar
  * su inventario y le mandaba otra confirmación a la clienta.
  *
- * Quien llama tiene que haber comprobado ANTES con Mercado Pago que el pago está
- * aprobado y es de este pedido.
+ * Quien llama tiene que haber comprobado ANTES con el proveedor (Mercado Pago,
+ * Stripe o PayPal) que el pago está aprobado y es de este pedido.
  */
-export async function confirmOrderByReference(externalReference: string, paymentId?: string | number) {
+export async function confirmOrderByReference(externalReference: string, paymentId?: string | number, siteUrl?: string) {
   const [order] = await db.select().from(orders).where(eq(orders.externalReference, externalReference));
   if (!order) return { ok: false, reason: 'not_found' as const };
 
@@ -307,7 +314,7 @@ export async function confirmOrderByReference(externalReference: string, payment
   const { notificarCompra } = await import('@/utils/order-emails');
   await notificarCompra({
     orderId: order.id,
-    siteUrl: import.meta.env.PUBLIC_SITE_URL,
+    siteUrl: import.meta.env.PUBLIC_SITE_URL || siteUrl,
     esMostrador: order.paymentMethod === 'mercadopago-pos',
     avisos,
   });

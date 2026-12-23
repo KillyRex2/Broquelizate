@@ -1,60 +1,31 @@
 // src/pages/api/create-order.ts
 //
-// Dos caminos:
+// Registra una venta de MOSTRADOR. Solo admin.
 //
-//   POS (admin, mostrador) → precios desde la base, descuento/cargos del
-//     admin, sin envío. El stock, el saldo a crédito y la orden se guardan
-//     aquí, en una sola transacción. Lleva llave de idempotencia para que un
-//     doble clic no registre la venta dos veces.
+// Precios desde la base, descuento y cargos del admin, sin envío. El stock, el
+// saldo a crédito y la orden se guardan aquí, en una sola transacción. Lleva
+// llave de idempotencia para que un doble clic no registre la venta dos veces.
 //
-//   Tienda online → SOLO con un pago verificado con el proveedor
-//     (Stripe o PayPal). Antes cualquiera podía crear un pedido
-//     "completed" sin pagar. Ahora:
-//       · el total se calcula aquí (priceCheckout) y se compara con lo cobrado
-//       · un mismo pago no puede registrar dos pedidos
-//       · el stock se descuenta aquí (antes lo hacía el navegador)
+// Las compras de la tienda en línea ya no pasan por aquí: su pedido se guarda
+// antes de cobrar y el pago solo lo confirma (ver utils/cobros).
 import { db, orders, order_items, Product, ProductVariantCombination, ProductVariant, eq, inArray, sql } from 'astro:db';
 import { v4 as uuidv4 } from 'uuid';
 import type { APIRoute } from 'astro';
-import Stripe from 'stripe';
 import { getSession } from 'auth-astro/server';
-import {
-  CheckoutError, priceCheckout, toIncomingItems, findOrderByPaymentId, AMOUNT_TOLERANCE,
-} from '@/utils/checkout';
-import { getPaypalPayment } from '@/actions/admin/paypal';
+import { AMOUNT_TOLERANCE } from '@/utils/checkout';
 import { describeSchemaError } from '@/utils/db-errors';
 import { normalizeAdHoc, adHocTotal, type PosAdHocItem } from '@/utils/pos-adhoc';
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
-const toText = (v: unknown): string | null => {
-  if (v === undefined || v === null || v === '') return null;
-  if (typeof v === 'string') return v;
-  try { return JSON.stringify(v); } catch { return null; }
-};
-
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
-    const session = await getSession(request);
-    const data = await request.json();
-
-    // El POS lo usa solo un admin y no manda channel: 'online'.
-    const isPos = !!(locals as any)?.isAdmin && data?.channel !== 'online';
-
-    // Las imágenes del correo necesitan URL absoluta. Mismo criterio que en
-    // create-mercadopago-preference: la variable si está, y si no el origen
-    // de la petición.
-    const siteUrl = (
-      import.meta.env.PUBLIC_SITE_URL || new URL(request.url).origin
-    ).replace(/\/+$/, '');
-
-    return isPos
-      ? await handlePosOrder(data, session)
-      : await handleOnlineOrder(data, session, siteUrl);
+    if (!(locals as any)?.isAdmin) {
+      return json({ error: 'Tu sesión terminó. Vuelve a entrar para registrar la venta.' }, 403);
+    }
+    return await handlePosOrder(await request.json(), await getSession(request));
   } catch (error: any) {
-    if (error instanceof CheckoutError) return json({ error: error.message }, error.status);
-
     // El esquema va por delante de la base: falta correr una migración. Se
     // dice con todas sus letras en vez de devolver un 500 mudo, porque quien
     // lo ve está cobrando y no puede abrir los logs del servidor.
@@ -66,160 +37,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     console.error('❌ Error al crear la orden:', error);
 
-    // Al admin sí se le enseña el detalle: es su propio sistema y sin esto
-    // un fallo del mostrador se convierte en una tarde de adivinanzas. Al
-    // cliente de la tienda online no, que ahí el mensaje no le sirve de nada
-    // y puede filtrar cómo está hecho el sitio por dentro.
-    const esAdmin = !!(locals as any)?.isAdmin;
+    // Con el detalle: solo lo ve un admin, y sin esto un fallo del mostrador se
+    // convierte en una tarde de adivinanzas.
     const detalle = error?.message ? String(error.message).slice(0, 300) : null;
-
     return json({
       error: 'Error al crear la orden',
-      ...(esAdmin && detalle ? { details: detalle } : {}),
+      ...(detalle ? { details: detalle } : {}),
     }, 500);
   }
 };
 
 // ============================================================
-// Tienda online
-// ============================================================
-
-async function verifyPayment(method: string, paymentId: string): Promise<{ ok: boolean; amount: number; error?: string }> {
-  if (method === 'card') {
-    const secret = import.meta.env.STRIPE_SECRET_KEY;
-    if (!secret) return { ok: false, amount: 0, error: 'Stripe no está configurado' };
-    const stripe = new Stripe(secret, { apiVersion: "2025-04-30.basil" });
-    try {
-      const pi = await stripe.paymentIntents.retrieve(paymentId);
-      if (pi.status !== 'succeeded' || pi.currency !== 'mxn') {
-        return { ok: false, amount: 0, error: 'El pago con tarjeta no está completado.' };
-      }
-      return { ok: true, amount: (pi.amount_received || pi.amount) / 100 };
-    } catch {
-      return { ok: false, amount: 0, error: 'No encontramos ese pago con tarjeta.' };
-    }
-  }
-
-  if (method === 'paypal') {
-    try {
-      const p = await getPaypalPayment(paymentId);
-      return p.ok ? { ok: true, amount: p.amount } : { ok: false, amount: 0, error: 'El pago de PayPal no está completado.' };
-    } catch {
-      return { ok: false, amount: 0, error: 'No pudimos verificar el pago de PayPal.' };
-    }
-  }
-
-  return { ok: false, amount: 0, error: 'Método de pago no válido.' };
-}
-
-async function handleOnlineOrder(data: any, session: any, siteUrl: string) {
-  const paymentMethod = String(data?.paymentMethod || '');
-  const paymentId = String(data?.paymentIntentId || data?.paymentId || '').trim();
-  if (!paymentId || !['card', 'paypal'].includes(paymentMethod)) {
-    return json({ error: 'Falta un pago válido para registrar el pedido.' }, 400);
-  }
-
-  // Idempotente: si este pago ya tiene pedido, se devuelve el mismo.
-  const existing = await findOrderByPaymentId(paymentId);
-  if (existing) {
-    return json({
-      id: existing.id,
-      orderNumber: existing.orderNumber,
-      customerEmail: existing.customerEmail,
-      total: existing.total,
-      message: 'La orden ya estaba registrada',
-    });
-  }
-
-  const customerEmail = session?.user?.email || data.customerEmail;
-  if (!customerEmail) return json({ error: 'Email del cliente es requerido' }, 400);
-
-  const shippingAddress = data.shippingAddress || {};
-  const checkout = await priceCheckout({
-    products: toIncomingItems(data.products),
-    deliveryMethod: data.deliveryMethod,
-    shipping: data.shippingInfo,
-    destinationPostalCode: shippingAddress.postalCode,
-    checkStock: false, // ya se cobró: no se rechaza el pedido por stock
-  });
-
-  // ── El pago, verificado con el proveedor ──
-  const paid = await verifyPayment(paymentMethod, paymentId);
-  if (!paid.ok) return json({ error: paid.error || 'Pago no verificado' }, 402);
-
-  if (paid.amount + AMOUNT_TOLERANCE < checkout.total) {
-    console.error('❌ Monto pagado menor al total del pedido', {
-      paymentMethod, paymentId, paid: paid.amount, total: checkout.total,
-    });
-    return json({ error: 'El monto pagado no coincide con tu pedido. Contáctanos con tu comprobante y lo resolvemos.' }, 409);
-  }
-
-  const orderId = uuidv4();
-  const orderNumber = `ORD-${Date.now()}`;
-
-  await db.insert(orders).values({
-    id: orderId,
-    orderNumber,
-    customerEmail,
-    shippingAddress: JSON.stringify(shippingAddress),
-    subtotal: checkout.subtotal,
-    tax: 0,
-    total: checkout.total,
-    paymentMethod,
-    paymentId,
-    status: 'completed',
-    createdAt: new Date(),
-    clientId: null,
-    shippingCost: checkout.shipping.shippingCost,
-    deliveryMethod: checkout.deliveryMethod,
-    carrier: checkout.shipping.carrier,
-    shippingService: checkout.shipping.service,
-  } as any);
-
-  const itemRows = checkout.items.map((i: any) => ({
-    id: uuidv4(),
-    orderId,
-    productId: String(i.productId),
-    productName: String(i.name),
-    quantity: i.quantity,
-    price: i.unitPrice,
-    subtotal: i.lineTotal,
-    variantCombinationId: i.combinationId || null,
-    variantDescription: toText(i.variantCombination),
-    customizationData: toText(i.customizationData),
-    engraving: i.engraving ? JSON.stringify(i.engraving) : null,
-  }));
-
-  try {
-    await db.insert(order_items).values(itemRows as any);
-  } catch (e) {
-    console.error('❌ INSERT order_items falló:', e);
-    await db.delete(orders).where(eq(orders.id, orderId)).catch(() => {});
-    throw e;
-  }
-
-  // Stock: ya está pagado, así que se descuenta aunque quede en negativo
-  // (el negativo es la señal para revisar inventario, no para perder la venta).
-  const { descontarPedidoPagado } = await import('@/utils/stock');
-  const avisos = await descontarPedidoPagado(orderId);
-
-  // Confirmación al cliente y aviso de venta a la tienda. Va solo en esta
-  // ruta: handlePosOrder es mostrador y no manda correos.
-  const { notificarCompra } = await import('@/utils/order-emails');
-  await notificarCompra({ orderId, siteUrl, avisos });
-
-  return json({
-    id: orderId,
-    orderNumber,
-    customerEmail,
-    clientId: null,
-    total: checkout.total,
-    message: 'Orden creada exitosamente',
-  });
-}
-
-// ============================================================
-// POS (admin) — misma lógica que antes
+// La venta
 // ============================================================
 
 async function handlePosOrder(data: any, session: any) {

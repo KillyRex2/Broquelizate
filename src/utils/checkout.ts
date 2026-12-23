@@ -3,15 +3,14 @@
 //
 // El único lugar donde se decide cuánto se cobra en la tienda
 // online: productos (precio desde la base) + envío (desde la
-// cotización guardada en el servidor). Lo usan Stripe, PayPal,
-// Mercado Pago y /api/create-order, así que los cuatro cobran
-// exactamente lo mismo.
+// cotización guardada en el servidor). Lo usan Stripe, PayPal
+// y Mercado Pago, así que los tres cobran exactamente lo mismo.
 //
 // El navegador solo dice QUÉ compra y QUÉ envío eligió
 // (quoteId + paquetería). Nunca cuánto cuesta.
 // ============================================================
 
-import { db, eq, lt, ShippingQuote, orders } from 'astro:db';
+import { db, eq, lt, ShippingQuote } from 'astro:db';
 import { priceItems, type IncomingItem, type PricedItem } from '@/utils/mercadopago-orders';
 import { chargedShipping, packageForItems, qualifiesForFreeShipping, FREE_SHIPPING_CARRIER } from '@/utils/shipping';
 import { STORE_PICKUP, normalizeDeliveryMethod, type DeliveryMethod } from '@/utils/store';
@@ -243,12 +242,6 @@ export function toIncomingItems(products: unknown): IncomingItem[] {
     // Se conserva para guardarlo en order_items.engraving
     ...(p?.engraving ? { engraving: p.engraving } : {}),
   }));
-}
-
-/** Pedido ya registrado con ese id de pago (para no duplicar). */
-export async function findOrderByPaymentId(paymentId: string) {
-  if (!paymentId) return null;
-  return (await db.select().from(orders).where(eq(orders.paymentId, paymentId)).get()) ?? null;
 }
 
 export const formatMXN = (n: number) =>

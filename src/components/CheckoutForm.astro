@@ -738,7 +738,7 @@ const productsData = products.map(p => {
   }
 
   async function processCard(): Promise<void> {
-    if (isProcessing) return;
+    if (isProcessing || compraTerminada) return;
     if (!stripe || !cardElement) { await Alert.error('Error', 'Pasarela no está lista'); return; }
 
     const v = validateForm();
@@ -751,7 +751,6 @@ const productsData = products.map(p => {
     if (!d) { await Alert.error('Error', 'Sin datos del pedido'); return; }
 
     const addr = getShippingAddress();
-    const sc = d.shippingValue, sub = d.totalValue - sc;
     const btn = $<HTMLButtonElement>('submit-card-payment'), txt = $('card-btn-text'), orig = txt?.textContent || 'Pagar';
 
     isProcessing = true;
@@ -761,43 +760,45 @@ const productsData = products.map(p => {
 
     try {
       const r = await fetch('/api/create-payment-intent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-        products: d.productsData, subtotal: sub, shippingCost: sc, total: d.totalValue,
+        products: d.productsData, total: d.totalValue,
         customerEmail: email, customerName: chn,
         deliveryMethod: deliveryMethod(),
-        shippingAddress: { line1: addr.streetAddress, line2: addr.neighborhood, city: addr.city, state: addr.state, postal_code: addr.postalCode, country: 'MX', phone: ph },
+        shippingAddress: addr,
         shippingInfo: getShippingInfo(),
+        reference: sesion.leer(COBRO),
       }) });
-      if (!r.ok) { const e = await r.json(); throw new Error(e.error || 'Error pago'); }
-      const { clientSecret } = await r.json();
+      const cobro = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(cobro.error || 'No pudimos iniciar tu pago. Intenta de nuevo.');
+      if (cobro.alreadyPaid) { Toast.dismiss(loadingId); irAlPedido(cobro.orderId, 'Tu pago anterior sí se había completado'); return; }
+
+      // Desde aquí el pedido ya existe en el servidor. Si algo se corta, el
+      // siguiente intento sabe cuál era y no se cobra dos veces.
+      sesion.poner(COBRO, cobro.reference);
 
       // En tienda no mandamos la dirección de la tienda como domicilio de facturación
       const billing_details = isPickup()
         ? { name: chn, email, phone: ph || undefined }
         : { name: chn, email, phone: ph || undefined, address: { line1: addr.streetAddress, line2: addr.neighborhood || undefined, city: addr.city, state: addr.state, postal_code: addr.postalCode, country: 'MX' } };
-      const { error: se, paymentIntent: pi } = await stripe.confirmCardPayment(clientSecret, { payment_method: { card: cardElement, billing_details } });
+      const { error: se, paymentIntent: pi } = await stripe.confirmCardPayment(cobro.clientSecret, { payment_method: { card: cardElement, billing_details } });
       if (se) throw new Error(se.message || 'Error tarjeta');
-      if (pi?.status !== 'succeeded') throw new Error('Pago no completado');
+      if (pi?.status !== 'succeeded' && pi?.status !== 'processing') throw new Error('Pago no completado');
 
-      // El stock lo descuenta el servidor al registrar el pedido (tras verificar el pago)
-      const o = await createOrder('card', pi.id);
-      CartCookiesClient.clearCart();
-      localStorage.removeItem('selectedShipping');
-
+      // Ya se cobró: pase lo que pase, la clienta va a su pedido y no a un error.
+      // La página lo confirma con Stripe; si no puede, lo hace el webhook.
       Toast.dismiss(loadingId);
-      Toast.success('¡Pago exitoso!', `Orden #${o.orderNumber} procesada`);
-      setTimeout(() => navigate(`/order-success?order_id=${o.id}`), 1000);
+      irAlPedido(cobro.orderId, pi.status === 'succeeded' ? '¡Pago exitoso!' : 'Tu banco está procesando el pago');
     } catch (e) {
       Toast.dismiss(loadingId);
       await Alert.error('Error en el pago', e instanceof Error ? e.message : 'Error desconocido');
     } finally {
       isProcessing = false;
-      if (btn) btn.disabled = false;
-      if (txt) txt.textContent = orig;
+      if (btn) btn.disabled = compraTerminada;
+      if (txt) txt.textContent = compraTerminada ? 'Pagado' : orig;
     }
   }
 
   async function processMercadoPago(): Promise<void> {
-    if (isProcessing) return;
+    if (isProcessing || compraTerminada) return;
 
     const v = validateForm();
     if (!v.valid) { await Alert.warning('Campos incompletos', `Faltan: ${v.missingFields.join(', ')}`); return; }
@@ -833,6 +834,7 @@ const productsData = products.map(p => {
             variantCombination: p.variantCombination ?? null,
             variantSku: p.variantSku ?? null,
             customizationData: p.customizationData ?? null,
+            engraving: p.engraving ?? null,
             image: p.image,
           })),
         }),
@@ -901,21 +903,23 @@ const productsData = products.map(p => {
     else if (sm.id === 'mercadopago') { mp?.classList.remove('hidden'); }
   }
 
-  async function createOrder(pm: string, piid?: string) {
-    const d = getCheckoutData(); if (!d) throw new Error('Sin datos');
-    const od = {
-      customerEmail: val('email'),
-      customerName: getCustomerName(val('card-holder-name')),
-      deliveryMethod: deliveryMethod(),
-      shippingAddress: getShippingAddress(),
-      shippingInfo: getShippingInfo(),
-      products: d.productsData.map((p: CartProduct) => ({ id: p.id, name: p.name, price: p.price, quantity: p.quantity, variantCombination: p.variantCombination, variantSku: p.variantSku, engraving: p.engraving || null, combinationId: p.combinationId || null, variantId: p.variantId || null, customizationData: p.customizationData || null })),
-      subtotal: d.totalValue - d.shippingValue, shippingCost: d.shippingValue, tax: d.taxValue, total: d.totalValue,
-      paymentMethod: pm, paymentIntentId: piid || null, clientId: null,
-      channel: 'online',
-    };
-    const r = await fetch('/api/create-order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(od) });
-    if (!r.ok) { const e = await r.json(); throw new Error(e.error || 'Error'); } return await r.json();
+  /** Referencia del último intento de cobro. La usa el servidor para no cobrar dos veces. */
+  const COBRO = 'checkout-cobro';
+
+  /**
+   * La página del pedido tarda un instante en abrir y el formulario sigue a la
+   * vista: sin esto, otro clic en Pagar cobraba la misma compra otra vez.
+   */
+  let compraTerminada = false;
+
+  /** Compra terminada: vacía el carrito y lleva a la página del pedido. */
+  function irAlPedido(orderId: string, mensaje: string) {
+    compraTerminada = true;
+    sesion.quitar(COBRO);
+    CartCookiesClient.clearCart();
+    try { localStorage.removeItem('selectedShipping'); } catch {}
+    Toast.success(mensaje, 'Te llevamos a tu pedido');
+    navigate(`/order-success?order_id=${orderId}`);
   }
 
   function validatePaypal() {
@@ -926,10 +930,13 @@ const productsData = products.map(p => {
     // El servidor calcula el monto con esto; `total` solo sirve para avisar si cambió
     return {
       total: d.totalValue,
-      products: d.productsData.map((p: CartProduct) => ({ id: p.id, quantity: p.quantity, combinationId: p.combinationId ?? null, variantId: p.variantId ?? null, customizationData: p.customizationData ?? null })),
+      products: d.productsData,
+      customerEmail: val('email'),
+      customerName: getCustomerName(),
+      shippingAddress: getShippingAddress(),
       deliveryMethod: deliveryMethod(),
       shippingInfo: getShippingInfo(),
-      postalCode: isPickup() ? undefined : val('postal-code'),
+      reference: sesion.leer(COBRO),
     };
   }
 
@@ -942,15 +949,23 @@ const productsData = products.map(p => {
   }
 
   function renderPayPal(pp: any) {
+    let yaAvisado = false;
     pp.Buttons({
       style: { layout: 'vertical', color: 'gold', shape: 'rect', label: 'paypal' },
       createOrder: async () => {
-        const d = validatePaypal();
+        yaAvisado = true; // cada salida de aquí ya le dice algo a la clienta
+        const d = compraTerminada ? null : validatePaypal();
         if (!d) return Promise.reject('Val fail');
         try {
           const r = await actions.createPaypalOrder(d);
           if (r.error) throw new Error(r.error.message);
-          return r.data.orderId;
+          if (r.data.alreadyPaid) {
+            irAlPedido(r.data.orderId, 'Tu pago anterior sí se había completado');
+            return Promise.reject('Ya pagado');
+          }
+          sesion.poner(COBRO, r.data.reference);
+          yaAvisado = false;
+          return r.data.paypalOrderId;
         } catch (e) {
           Alert.error('Error', e instanceof Error ? e.message : 'Error');
           return Promise.reject(e);
@@ -959,21 +974,22 @@ const productsData = products.map(p => {
       onApprove: async (data: any) => {
         const loadingId = Toast.loading('Procesando pago con PayPal...');
         try {
+          // Cobra y confirma el pedido en la misma llamada.
           const r = await actions.capturePaypalOrder({ orderId: data.orderID });
           if (r.error) throw new Error(r.error.message);
-          // Se manda el id de la orden de PayPal: el servidor verifica el pago con él
-          const o = await createOrder('paypal', data.orderID);
-          CartCookiesClient.clearCart();
-          localStorage.removeItem('selectedShipping');
           Toast.dismiss(loadingId);
-          Toast.success('¡Pago exitoso!', `Orden #${o.orderNumber}`);
-          setTimeout(() => navigate(`/order-success?order_id=${o.id}`), 1000);
+          irAlPedido(r.data.orderId, '¡Pago exitoso!');
         } catch (e) {
           Toast.dismiss(loadingId);
           Alert.error('Error', e instanceof Error ? e.message : 'Error');
         }
       },
-      onError: () => Alert.error('Error', 'Error con PayPal'),
+      onError: () => {
+        // PayPal también llama aquí cuando createOrder se rechaza: sin esto salían
+        // dos avisos, el del problema y otro que solo decía "Error con PayPal".
+        if (!yaAvisado) Alert.error('PayPal no respondió', 'No se completó el pago. Intenta de nuevo o usa otro método.');
+        yaAvisado = false;
+      },
       onCancel: () => Toast.info('Pago cancelado')
     }).render('#paypal-button-container');
   }
@@ -1072,6 +1088,7 @@ const productsData = products.map(p => {
     // sin este guard se duplicaban los listeners (y los clics de pago).
     if (root.dataset.bound === '1') return;
     root.dataset.bound = '1';
+    compraTerminada = false;
 
     // InitiateCheckout para Meta. Colgado del mismo guard que los listeners:
     // init() corre dos veces en la primera carga (DOMContentLoaded y

@@ -4,7 +4,7 @@ import MainLayout from '@/layouts/MainLayout.astro';
 import { db, orders } from 'astro:db';
 import { eq } from 'drizzle-orm';
 import { formatDate } from '@/utils/datetime';
-import { esVenta } from '@/utils/order-status';
+import { esSoloIntento, esVenta } from '@/utils/order-status';
 
 // El middleware ya verificó la autenticación y trae los datos completos
 const { user } = Astro.locals;
@@ -30,11 +30,11 @@ let stats = {
 };
 
 try {
-  const ordersData = await db
+  const ordersData = (await db
     .select()
     .from(orders)
     .where(eq(orders.customerEmail, user!.email))
-    .all();
+    .all()).filter(o => !esSoloIntento(o));
   
   stats.totalOrders = ordersData.length;
   // Lo cancelado o sin pagar no es dinero gastado.
