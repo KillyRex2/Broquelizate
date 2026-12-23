@@ -3,6 +3,7 @@ import { defineAction } from 'astro:actions';
 import { db, orders, order_items, Product, ProductImage, gte, inArray } from 'astro:db';
 import { z } from 'astro:schema';
 import { assertAdmin } from '../_guard';
+import { esVenta } from '@/utils/order-status';
 import { localParts, dayKey, startOfDay, endOfDay, startOfYear } from '@/utils/datetime';
 
 /**
@@ -17,7 +18,8 @@ import { localParts, dayKey, startOfDay, endOfDay, startOfYear } from '@/utils/d
  * Product.cost (costo ACTUAL). Si cambias el costo de un producto, las
  * ganancias históricas se recalculan con el costo nuevo.
  *
- * Las órdenes con status 'cancelled' se EXCLUYEN de todas las métricas.
+ * Solo cuentan los pedidos pagados (ver utils/order-status). Antes solo se
+ * excluían los cancelados y un voucher de OXXO sin pagar sumaba como ingreso.
  *
  * TODAS las fechas se agrupan en la zona horaria del negocio, no en la del
  * servidor (Netlify corre en UTC). Antes se usaban getHours/getDay/getDate,
@@ -115,7 +117,7 @@ export const getSalesStats = defineAction({
         if (!o.createdAt) return false;
         const d = new Date(o.createdAt);
         if (d < start || d > end) return false;
-        if (o.status === 'cancelled') return false;
+        if (!esVenta(o.status)) return false;
         if (paymentMethod !== 'all' && o.paymentMethod !== paymentMethod) return false;
         return true;
       });
@@ -143,9 +145,11 @@ export const getSalesStats = defineAction({
       // --- Por MES (año actual) ---
       const byMonth = MONTH_NAMES.map((name, i) => ({ label: name, month: i, revenue: 0, sales: 0, profit: 0 }));
 
-      // Ganancia por orden (para poder sumarla en cada desglose)
+      // Ganancia por orden (para poder sumarla en cada desglose). Sale de todos
+      // los pedidos y no solo del rango: el desglose por mes abarca el año, y con
+      // el filtro en "hoy" los demás meses salían con ganancia 0.
       const profitByOrder = new Map<string, number>();
-      for (const it of itemsInRange) {
+      for (const it of allItems) {
         const cost = costByProduct.get(it.productId) ?? 0;
         const p = (it.price - cost) * (it.quantity ?? 1);
         profitByOrder.set(it.orderId, (profitByOrder.get(it.orderId) ?? 0) + p);
@@ -174,7 +178,7 @@ export const getSalesStats = defineAction({
       const byDay = Array.from(dayMap.values()).sort((a, b) => a.date.localeCompare(b.date));
 
       for (const o of allOrders) {
-        if (!o.createdAt || o.status === 'cancelled') continue;
+        if (!o.createdAt || !esVenta(o.status)) continue;
         const p = localParts(o.createdAt);
         if (p.year !== currentYear) continue;
         if (paymentMethod !== 'all' && o.paymentMethod !== paymentMethod) continue;

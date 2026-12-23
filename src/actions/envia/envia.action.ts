@@ -6,6 +6,7 @@ import { eq, and } from 'astro:db';
 import { getSession } from 'auth-astro/server';
 import { assertAdmin } from '../_guard';
 import { saveQuote } from '@/utils/checkout';
+import { estaSinPagar, movimientoPorEstado } from '@/utils/order-status';
 
 // ============================================
 // CONFIGURACIÓN DE API
@@ -650,6 +651,9 @@ export const createShippingLabel = defineAction({
     if (!existing) {
       return { success: false, error: 'Pedido no encontrado' };
     }
+    if (estaSinPagar(existing.status)) {
+      return { success: false, error: 'Este pedido no está pagado. No se generó la guía.' };
+    }
     if ((existing as any).deliveryMethod === 'pickup') {
       return { success: false, error: 'Este pedido es para recoger en tienda: no lleva guía de envío.' };
     }
@@ -909,7 +913,7 @@ export const updateOrderStatus = defineAction({
   accept: 'json',
   input: z.object({
     orderId: z.string(),
-    status: z.enum(['pending', 'processing', 'shipped', 'completed', 'cancelled']),
+    status: z.enum(['pending', 'paid', 'processing', 'shipped', 'completed', 'cancelled']),
   }),
   handler: async (input, context) => {
     assertAdmin(context); // antes no tenía ninguna protección
@@ -930,16 +934,12 @@ export const updateOrderStatus = defineAction({
         return { success: false, error: 'No se encontró el pedido.' };
       }
 
-      const antes = previo.status;
-      const despues = input.status;
+      const { aplicarStockDePedido } = await import('@/utils/stock');
 
-      const { aplicarStockDePedido, tomoStock } = await import('@/utils/stock');
-
-      // Un pedido 'pending' de Mercado Pago nunca llegó a descontar (eso pasa
-      // en pending → paid), así que cancelarlo no debe devolver nada: le
-      // estaría regalando piezas al inventario.
-      const devolver = antes !== 'cancelled' && despues === 'cancelled' && tomoStock(antes);
-      const volverATomar = antes === 'cancelled' && tomoStock(despues);
+      // Un pedido 'pending' nunca llegó a descontar (eso pasa en pending →
+      // paid), así que cancelarlo no debe devolver nada: le estaría regalando
+      // piezas al inventario.
+      const movimiento = movimientoPorEstado(previo.status, input.status);
 
       await db.update(orders)
         .set({ 
@@ -950,9 +950,9 @@ export const updateOrderStatus = defineAction({
 
       let stock: { aplicados: number; sinResolver: any[] } | null = null;
 
-      if (devolver || volverATomar) {
+      if (movimiento !== 0) {
         try {
-          stock = await aplicarStockDePedido(input.orderId, devolver ? 1 : -1);
+          stock = await aplicarStockDePedido(input.orderId, movimiento);
         } catch (e) {
           // El cambio de estado ya quedó guardado y es lo que el admin pidió.
           // Si el inventario falla, se avisa en vez de deshacer la operación
@@ -969,8 +969,8 @@ export const updateOrderStatus = defineAction({
       return {
         success: true,
         message: 'Status actualizado correctamente',
-        stockDevuelto: devolver,
-        stockTomado: volverATomar,
+        stockDevuelto: movimiento === 1,
+        stockTomado: movimiento === -1,
         renglonesAjustados: stock?.aplicados ?? 0,
         sinResolver: stock?.sinResolver ?? [],
       };

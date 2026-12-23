@@ -1,7 +1,8 @@
 ---
 // src/components/admin/SalesByPaymentMethod.astro
 import { db, orders } from 'astro:db';
-import { sql, gte } from 'drizzle-orm';
+import { sql, and, gte, notInArray } from 'drizzle-orm';
+import { NO_ES_VENTA } from '@/utils/order-status';
 import { TZ_SQL_OFFSET } from '@/utils/datetime';
 
 const now = new Date();
@@ -19,7 +20,7 @@ const paymentSeries: Row[] = await db.select({
   orderCount: sql<number>`COUNT(*)`.mapWith(Number)
 })
 .from(orders)
-.where(gte(orders.createdAt, twoYearsAgo))
+.where(and(notInArray(orders.status, NO_ES_VENTA), gte(orders.createdAt, twoYearsAgo)))
 .groupBy(sql`${diaDelNegocio}, ${orders.paymentMethod}`)
 .orderBy(sql`${diaDelNegocio} ASC`)
 .all();

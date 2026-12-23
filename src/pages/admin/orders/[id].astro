@@ -9,6 +9,7 @@ import { normalizeAdHoc } from '@/utils/pos-adhoc';
 import { packageForItems } from '@/utils/shipping';
 import { parseCustomizationData } from '@/utils/customization';
 import { formatDateTime } from '@/utils/datetime';
+import { estaSinPagar, etiquetaDeEstado } from '@/utils/order-status';
 
 interface ShippingAddress {
   streetAddress: string;
@@ -131,9 +132,7 @@ const discount = netAdjustment < 0 ? Math.abs(netAdjustment) : 0;
 const hasShippingLabel = !!(order.trackingNumber && order.labelUrl);
 const hasTrackingOnly = !!(order.trackingNumber && !order.labelUrl);
 
-const statusLabels: Record<string, string> = {
-  pending: 'Pendiente', processing: 'Procesando', shipped: 'Enviado', completed: 'Completado', cancelled: 'Cancelado'
-};
+const sinPagar = estaSinPagar(order.status);
 ---
 
 <AdminLayout title={`Orden #${order.orderNumber || order.id.slice(0,8)}`}>
@@ -463,6 +462,22 @@ const statusLabels: Record<string, string> = {
 
       {/* Columna lateral */}
       <div class="col-side">
+        {sinPagar && (
+          <section class="panel panel-accent">
+            <div class="panel-head">
+              <div class="head-icon head-icon-gold">⏳</div>
+              <h2>Este pedido no está pagado</h2>
+            </div>
+            <p class="panel-sub">
+              {order.status === 'rejected'
+                ? 'El pago fue rechazado.'
+                : 'El pago no se ha confirmado. Puede ser un OXXO o una transferencia en camino, o alguien que no terminó su compra.'}
+              {' '}No lo prepares ni lo envíes todavía. Si ya te pagó por otro medio, cambia el estado a
+              <strong> Pagado</strong> y aquí aparecerá la opción de generar la guía.
+            </p>
+          </section>
+        )}
+
         {/* Detalles */}
         <section class="panel">
           <div class="panel-head"><h2>Detalles de la orden</h2></div>
@@ -473,10 +488,10 @@ const statusLabels: Record<string, string> = {
             {(order as any).updatedAt && (
               <div class="detail-row"><span class="detail-key">Última modificación</span><span class="detail-val">{formatDate((order as any).updatedAt)}</span></div>
             )}
-            <div class="detail-row"><span class="detail-key">Cliente</span><span class="detail-val">{clientName}</span></div>
+            <div class="detail-row"><span class="detail-key">Cliente</span><span class="detail-val">{order.clientId ? clientName : pickupName || clientName}</span></div>
             <div class="detail-row">
               <span class="detail-key">Estado</span>
-              <span class={`status-pill status-${order.status}`}>{statusLabels[order.status] || order.status}</span>
+              <span class={`status-pill status-${order.status}`}>{etiquetaDeEstado(order.status)}</span>
             </div>
             <div class="detail-row"><span class="detail-key">Método de pago</span><span class="detail-val">{order.paymentMethod || 'No especificado'}</span></div>
           </div>
@@ -487,11 +502,11 @@ const statusLabels: Record<string, string> = {
           <div class="panel-head"><h2>⚙️ Cambiar estado</h2></div>
           <div class="status-control">
             <select id="status-select" class="dark-select">
-              <option value="pending" selected={order.status === 'pending'}>Pendiente</option>
-              <option value="processing" selected={order.status === 'processing'}>Procesando</option>
-              <option value="shipped" selected={order.status === 'shipped'}>Enviado</option>
-              <option value="completed" selected={order.status === 'completed'}>Completado</option>
-              <option value="cancelled" selected={order.status === 'cancelled'}>Cancelado</option>
+              {/* Sin "paid" aquí, un pedido pagado abría con "Pendiente" elegido
+                  y un clic en Actualizar lo regresaba a sin pagar. */}
+              {['pending', 'paid', 'processing', 'shipped', 'completed', 'cancelled'].map(estado => (
+                <option value={estado} selected={order.status === estado}>{etiquetaDeEstado(estado)}</option>
+              ))}
             </select>
             <button id="update-status-btn" class="btn btn-gold btn-block">Actualizar Estado</button>
             {order.status !== 'cancelled' && (
@@ -546,7 +561,7 @@ const statusLabels: Record<string, string> = {
         </section>
 
         {/* Pedido para recoger en tienda: no lleva guía */}
-        {isPickup && order.status !== 'cancelled' && (
+        {isPickup && !sinPagar && order.status !== 'cancelled' && (
           <section class="panel panel-accent">
             <div class="panel-head">
               <div class="head-icon head-icon-gold">🏬</div>
@@ -560,7 +575,7 @@ const statusLabels: Record<string, string> = {
         )}
 
         {/* Gestionar envío */}
-        {!isPickup && !order.trackingNumber && order.status !== 'cancelled' && (
+        {!isPickup && !order.trackingNumber && !sinPagar && order.status !== 'cancelled' && (
           <section class="panel panel-accent">
             <div class="panel-head">
               <div class="head-icon head-icon-blue">
@@ -796,10 +811,10 @@ const statusLabels: Record<string, string> = {
 
     /* Status pill */
     .status-pill { padding: 4px 12px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
-    .status-completed { background: rgba(52,211,153,0.15); color: var(--green); }
+    .status-completed, .status-paid { background: rgba(52,211,153,0.15); color: var(--green); }
     .status-pending { background: rgba(234,179,8,0.15); color: var(--gold-soft); }
     .status-shipped { background: rgba(96,165,250,0.15); color: var(--blue); }
-    .status-cancelled { background: rgba(248,113,113,0.15); color: var(--red); }
+    .status-cancelled, .status-rejected { background: rgba(248,113,113,0.15); color: var(--red); }
     .status-processing { background: rgba(167,139,250,0.15); color: #a78bfa; }
 
     /* Controles */
@@ -851,6 +866,7 @@ const statusLabels: Record<string, string> = {
     // Diálogos propios: SweetAlert2 pierde su CSS con View Transitions y
     // termina saliendo sin estilos en una esquina.
     import { Alert, Confirm, Toast, Prompt } from '@/utils/alerts';
+    import { esVenta, etiquetaDeEstado, movimientoPorEstado } from '@/utils/order-status';
 
     interface ShippingAddress {
       streetAddress: string;
@@ -1085,7 +1101,7 @@ const statusLabels: Record<string, string> = {
         if (data.stockDevuelto && data.renglonesAjustados > 0) {
           Toast.success('Piezas devueltas al inventario');
         } else if (data.stockTomado && data.renglonesAjustados > 0) {
-          Toast.success('Piezas descontadas de nuevo');
+          Toast.success('Piezas descontadas del inventario');
         }
       }
 
@@ -1094,15 +1110,13 @@ const statusLabels: Record<string, string> = {
         if (!newStatus) return;
 
         const estadoActual = (document.getElementById('order-data') as HTMLElement | null)?.dataset.status || '';
-        const tomaStock = (e: string) => ['paid', 'completed', 'processing', 'shipped'].includes(e);
-        const devolvera = estadoActual !== 'cancelled' && newStatus === 'cancelled' && tomaStock(estadoActual);
-        const retomara = estadoActual === 'cancelled' && tomaStock(newStatus);
+        const movimiento = movimientoPorEstado(estadoActual, newStatus);
 
         const confirmado = await Confirm.show({
           title: '¿Cambiar el estado?',
-          message: `La orden pasará a "${newStatus}".`
-            + (devolvera ? ' Las piezas vuelven al inventario.' : '')
-            + (retomara ? ' Las piezas se vuelven a descontar del inventario.' : ''),
+          message: `La orden pasará a "${etiquetaDeEstado(newStatus)}".`
+            + (movimiento === 1 ? ' Las piezas vuelven al inventario.' : '')
+            + (movimiento === -1 ? ' Las piezas se descuentan del inventario.' : ''),
           confirmText: 'Sí, cambiar',
           type: 'info',
         });
@@ -1129,7 +1143,9 @@ const statusLabels: Record<string, string> = {
       cancelOrderBtn?.addEventListener('click', async () => {
         const confirmado = await Confirm.show({
           title: '¿Cancelar esta orden?',
-          message: 'Quedará marcada como cancelada, saldrá de las estadísticas de venta y las piezas vuelven al inventario.',
+          message: esVenta((document.getElementById('order-data') as HTMLElement | null)?.dataset.status)
+            ? 'Quedará marcada como cancelada, saldrá de las estadísticas de venta y las piezas vuelven al inventario.'
+            : 'Quedará marcada como cancelada. No estaba pagada, así que el inventario no cambia.',
           confirmText: 'Sí, cancelar orden',
           cancelText: 'No, mantener',
           type: 'danger',

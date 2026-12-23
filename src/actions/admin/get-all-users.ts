@@ -2,7 +2,8 @@
 // Usuarios de la tienda (cuentas con login), para /admin/users.
 import { defineAction, ActionError } from 'astro:actions';
 import { z } from 'astro:schema';
-import { db, User, Role, orders, eq, sql } from 'astro:db';
+import { db, User, Role, orders, eq, notInArray, sql } from 'astro:db';
+import { NO_ES_VENTA } from '@/utils/order-status';
 import { assertAdmin } from '../_guard';
 
 export interface AdminUserRow {
@@ -43,7 +44,7 @@ export const getAllUsers = defineAction({
           total: sql<number>`coalesce(sum(${orders.total}), 0)`,
         })
         .from(orders)
-        .where(sql`${orders.status} NOT IN ('cancelled', 'rejected', 'pending')`)
+        .where(notInArray(orders.status, NO_ES_VENTA))
         .groupBy(sql`lower(${orders.customerEmail})`),
     ]);
 

@@ -1,7 +1,8 @@
 ---
 // src/components/admin/ActivityFeed.astro
 import { db, orders, order_items } from 'astro:db';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, notInArray } from 'drizzle-orm';
+import { NO_ES_VENTA } from '@/utils/order-status';
 
 const recentOrders = await db.select({
   id: orders.id,
@@ -11,6 +12,7 @@ const recentOrders = await db.select({
   status: orders.status
 })
 .from(orders)
+.where(notInArray(orders.status, NO_ES_VENTA))
 .orderBy(desc(orders.createdAt))
 .limit(5)
 .all();

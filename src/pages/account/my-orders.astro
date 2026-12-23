@@ -3,6 +3,7 @@
 import MainLayout from '@/layouts/MainLayout.astro';
 import { actions } from 'astro:actions';
 import { formatDate } from '@/utils/datetime';
+import { etiquetaDeEstado } from '@/utils/order-status';
 
 // El middleware ya verificó la autenticación, así que podemos confiar en que user existe
 const { user } = Astro.locals;
@@ -62,19 +63,6 @@ console.log('📋 Resumen:', {
   hasError: !!error
 });
 
-// Función para traducir el estado
-function getStatusLabel(status: string) {
-  const statusMap: Record<string, string> = {
-    'pending': 'Pendiente',
-    'processing': 'En proceso',
-    'shipped': 'Enviado',
-    'delivered': 'Entregado',
-    'cancelled': 'Cancelado',
-    'completed': 'Completado'
-  };
-  return statusMap[status] || status;
-}
-
 // Función para obtener la clase del badge
 function getStatusClass(status: string) {
   const statusClasses: Record<string, string> = {
@@ -83,6 +71,7 @@ function getStatusClass(status: string) {
     'shipped': 'shipped',
     'delivered': 'delivered',
     'cancelled': 'cancelled',
+    'rejected': 'cancelled',
     'completed': 'delivered'
   };
   return statusClasses[status] || 'processing';
@@ -91,7 +80,8 @@ function getStatusClass(status: string) {
 // Contar pedidos por estado
 const statusCounts = {
   all: orders.length,
-  processing: orders.filter(o => o.status === 'processing' || o.status === 'pending').length,
+  // 'paid' faltaba: un pedido pagado no salía en ninguna pestaña.
+  processing: orders.filter(o => ['paid', 'processing', 'pending'].includes(o.status)).length,
   shipped: orders.filter(o => o.status === 'shipped').length,
   delivered: orders.filter(o => o.status === 'delivered' || o.status === 'completed').length,
 };
@@ -153,7 +143,7 @@ const statusCounts = {
               <div class="order-status">
                 <span class={`status-badge ${getStatusClass(order.status)}`}>
                   <span class="status-dot"></span>
-                  {getStatusLabel(order.status)}
+                  {etiquetaDeEstado(order.status)}
                 </span>
               </div>
             </div>
@@ -649,7 +639,7 @@ const statusCounts = {
           const status = card?.getAttribute('data-status');
           
           if (filter === 'all' || status === filter || 
-              (filter === 'processing' && (status === 'processing' || status === 'pending')) ||
+              (filter === 'processing' && (status === 'paid' || status === 'pending')) ||
               (filter === 'delivered' && (status === 'delivered' || status === 'completed'))) {
             (link as HTMLElement).style.display = 'block';
           } else {
