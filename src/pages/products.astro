@@ -8,8 +8,10 @@ import ProductsLayout from "@/layouts/ProductsLayout.astro";
 import { actions } from "astro:actions";
 import type { ProductWithImages } from "@/interfaces";
 import { CATALOG_SORTS, PRICE_FILTER_MAX, catalogSort, currentCatalogParams } from "@/utils/catalog-filters";
+import { seoDelCatalogo } from "@/utils/seo";
 
 const searchParams = Astro.url.searchParams;
+const seo = seoDelCatalogo(searchParams);
 
 // Obtener parámetros de la URL
 const pageParam = Number(searchParams.get('page') || 1);
@@ -59,11 +61,11 @@ const result = await Astro.callAction(
 // Manejo de errores
 if (result.error) {
   console.error("Error al cargar productos:", result.error);
-  return Astro.redirect('/error');
+  return new Response('No pudimos cargar el catálogo. Intenta de nuevo en un momento.', { status: 503 });
 }
 if (!result.data) {
   console.error("No se recibieron datos de productos");
-  return Astro.redirect('/error');
+  return new Response('No pudimos cargar el catálogo. Intenta de nuevo en un momento.', { status: 503 });
 }
 
 const { products, totalPages, totalItems } = result.data;
@@ -115,7 +117,7 @@ const activeFilters = [
 ].filter(Boolean).length;
 ---
 
-<ProductsLayout title="Nuestra Colección | Joyería Premium">
+<ProductsLayout title={seo.title} description={seo.description} canonical={seo.canonical} noindex={seo.noindex}>
   <section class="products-page">
     <!-- Decoración de fondo -->
     <div class="bg-decoration" aria-hidden="true">
@@ -136,7 +138,7 @@ const activeFilters = [
         </div>
         
         <h1 class="page-title">
-          Nuestra <span class="gradient-text">Joyería</span>
+          {seo.heading ? seo.heading : <Fragment>Nuestra <span class="gradient-text">Joyería</span></Fragment>}
         </h1>
         
         <p class="page-description">
@@ -162,7 +164,7 @@ const activeFilters = [
       <div class="content-layout">
         <!-- Sidebar Escritorio -->
         <aside class="sidebar-column">
-          <FilterSidebar client:only="react" initialValues={filterState} materials={materialOptions} jewelryTypes={jewelryTypeOptions} />
+          <FilterSidebar client:media="(min-width: 1025px)" initialValues={filterState} materials={materialOptions} jewelryTypes={jewelryTypeOptions} />
         </aside>
 
         <!-- Columna de Productos -->
@@ -200,8 +202,10 @@ const activeFilters = [
             </div>
           </div>
 
+          <!-- Con client:only el servidor mandaba este espacio vacío: Google no veía
+               ningún producto y la clienta esperaba a que cargara React. -->
           {displayProducts.length > 0 ? (
-            <ProductList products={displayProducts} client:only="react" />
+            <ProductList products={displayProducts} client:load />
           ) : (
             <div class="empty-state">
               <div class="empty-icon">
@@ -246,7 +250,7 @@ const activeFilters = [
         </button>
       </div>
       <div class="drawer-body">
-        <FilterSidebar client:only="react" initialValues={filterState} materials={materialOptions} jewelryTypes={jewelryTypeOptions} />
+        <FilterSidebar client:media="(max-width: 1024px)" initialValues={filterState} materials={materialOptions} jewelryTypes={jewelryTypeOptions} />
       </div>
     </div>
   </div>

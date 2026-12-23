@@ -2,13 +2,13 @@
 import MainLayout from '@/layouts/MainLayout.astro';
 ---
 
-<MainLayout title="Página no encontrada">
+<MainLayout title="Página no encontrada" noindex>
   <section class="grid grid-cols-1 md:grid-cols-2 h-screen bg-white">
     <!-- Lado izquierdo: mensaje -->
     <div class="flex flex-col justify-center px-8 md:px-20 lg:px-32">
       <div class="max-w-md">
         <div class="mb-6">
-          <img src="/assets/Broquelizate-logos/logo-relleno-negro.png" alt="Logo" class="h-100 w-100" />
+          <img src="/assets/Broquelizate-logos/logo-relleno-negro-800.webp" width="800" height="218" alt="Broquelizate" class="h-100 w-100" />
         </div>
         <p class="text-sm font-medium text-yellow-500">404</p>
         <h1 class="mt-2 text-4xl font-extrabold tracking-tight text-gray-900 sm:text-5xl">Página no encontrada</h1>
@@ -21,8 +21,8 @@ import MainLayout from '@/layouts/MainLayout.astro';
           </a>
         </div>
         <div class="mt-6 text-sm text-gray-400 flex gap-4">
-          <a href="/contacto" class="hover:text-yellow-500 transition">Contactar soporte</a>
-          <a href="/status" class="hover:text-yellow-500 transition">Estado del sitio</a>
+          <a href="/products" class="hover:text-yellow-500 transition">Ver el catálogo</a>
+          <a href="/contact" class="hover:text-yellow-500 transition">Contáctanos</a>
         </div>
       </div>
     </div>
@@ -31,7 +31,8 @@ import MainLayout from '@/layouts/MainLayout.astro';
     <div class="hidden md:block h-full">
       <img
         src="/assets/brokefondo.avif"
-        alt="Imagen decorativa"
+        alt=""
+        loading="lazy"
         class="h-full w-full object-cover"
       />
     </div>

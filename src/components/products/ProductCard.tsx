@@ -3,7 +3,7 @@ import type { ProductWithImages } from "@/interfaces";
 import { CartCookiesClient, CartFullError } from "@/utils/cart-cookies";
 import { Toast } from "@/utils/alerts";
 import { itemsInCart } from "@/store/cart.store";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { FaEye, FaShoppingCart, FaCheck, FaTimes } from "react-icons/fa";
 import { HiSparkles } from "react-icons/hi2";
 import "./ProductCard.css";
@@ -22,24 +22,21 @@ interface Props {
 }
 
 export const ProductCard = ({ product, index = 0 }: Props) => {
-  const [images, setImages] = useState<string[]>([]);
-  const [currentImage, setCurrentImage] = useState("");
+  // Se calculan al pintar y no en un useEffect, que no corre en el servidor: la
+  // tarjeta salía vacía en el HTML.
+  const images = useMemo(
+    () =>
+      (Array.isArray(product.images) ? product.images : [product.images]).map((img) =>
+        img.startsWith("http") || img.startsWith("/")
+          ? optimizeImage(img, IMG_WIDTH.card) // tamaño de tarjeta, no la foto original
+          : `${import.meta.env.PUBLIC_URL || ""}/images/products/${img}`
+      ),
+    [product.images]
+  );
+  const [segunda, setSegunda] = useState(false);
+  const currentImage = (segunda && images[1]) || images[0] || "";
   const [isHovered, setIsHovered] = useState(false);
-  const [imageLoaded, setImageLoaded] = useState(false);
   const [addedToCart, setAddedToCart] = useState(false);
-
-  useEffect(() => {
-    const processedImages = (
-      Array.isArray(product.images) ? product.images : [product.images]
-    ).map((img) =>
-      img.startsWith("http") || img.startsWith("/")
-        ? optimizeImage(img, IMG_WIDTH.card) // tamaño de tarjeta, no la foto original
-        : `${import.meta.env.PUBLIC_URL || ""}/images/products/${img}`
-    );
-
-    setImages(processedImages);
-    setCurrentImage(processedImages[0] || "");
-  }, [product.images]);
 
   const handleAddToCart = useCallback(
     (e: React.MouseEvent) => {
@@ -89,7 +86,6 @@ export const ProductCard = ({ product, index = 0 }: Props) => {
   return (
     <article
       className="product-card"
-      style={{ "--index": index } as React.CSSProperties}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
@@ -99,18 +95,17 @@ export const ProductCard = ({ product, index = 0 }: Props) => {
         className="image-container"
         data-astro-prefetch="hover"
       >
-        {/* Skeleton loader */}
-        {!imageLoaded && <div className="image-skeleton" />}
-
         <img
           src={currentImage}
           alt={product.name}
-          className={`product-image ${imageLoaded ? "loaded" : ""}`}
-          loading="lazy"
+          className="product-image"
+          // Las cuatro primeras se ven al abrir: esperar a que React arranque para
+          // pedirlas era lo que más tardaba del catálogo.
+          loading={index < 4 ? "eager" : "lazy"}
+          fetchPriority={index < 2 ? "high" : undefined}
           decoding="async"
-          onLoad={() => setImageLoaded(true)}
-          onMouseEnter={() => images.length > 1 && setCurrentImage(images[1])}
-          onMouseLeave={() => setCurrentImage(images[0])}
+          onMouseEnter={() => setSegunda(true)}
+          onMouseLeave={() => setSegunda(false)}
         />
 
         {/* Hover overlay */}
