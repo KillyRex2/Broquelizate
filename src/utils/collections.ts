@@ -14,7 +14,7 @@
 // ============================================================
 
 import {
-  db, eq, and, gt, asc, inArray,
+  db, eq, and, gt, asc, inArray, sql,
   Product, ProductImage, Collection, CollectionProduct,
 } from 'astro:db';
 import type { CarouselProduct } from '@/components/ProductCarousel.astro';
@@ -39,10 +39,17 @@ const FILTERABLE = {
 
 type FilterField = keyof typeof FILTERABLE;
 
+/**
+ * El borrado es lógico: la fila sigue en la tabla, y en CollectionProduct sigue
+ * el enlace si el producto estaba en una colección manual. Sin este filtro el
+ * home seguía anunciando productos retirados, que ahora llevan a un 404.
+ */
+const notDeleted = sql`(${Product.isDeleted} = 0 OR ${Product.isDeleted} IS NULL)`;
+
 function buildCondition(col: { filterField: string | null; filterValue: string | null }) {
   // Siempre exigimos stock: un carrusel del home con productos agotados
   // manda al usuario a una ficha donde no puede comprar.
-  const inStock = gt(Product.stock, 0);
+  const inStock = and(notDeleted, gt(Product.stock, 0));
 
   const field = col.filterField as FilterField | null;
   if (!field || !(field in FILTERABLE)) return inStock;
@@ -105,7 +112,7 @@ export async function getHomeCarousels(): Promise<HomeCarousel[]> {
 
   const [manualProducts, images] = await Promise.all([
     manualProductIds.length > 0
-      ? db.select(PRODUCT_FIELDS).from(Product).where(inArray(Product.id, manualProductIds))
+      ? db.select(PRODUCT_FIELDS).from(Product).where(and(notDeleted, inArray(Product.id, manualProductIds)))
       : Promise.resolve([] as any[]),
     // Nota: las imagenes de los productos manuales se piden por su id,
     // que ya conocemos antes de traer los productos. Por eso caben en la
