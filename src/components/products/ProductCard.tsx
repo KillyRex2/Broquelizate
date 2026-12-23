@@ -1,6 +1,7 @@
 // src/components/products/ProductCard.tsx
 import type { ProductWithImages } from "@/interfaces";
-import { CartCookiesClient } from "@/utils/cart-cookies";
+import { CartCookiesClient, CartFullError } from "@/utils/cart-cookies";
+import { Toast } from "@/utils/alerts";
 import { itemsInCart } from "@/store/cart.store";
 import { useState, useEffect, useCallback } from "react";
 import { FaEye, FaShoppingCart, FaCheck, FaTimes } from "react-icons/fa";
@@ -52,10 +53,12 @@ export const ProductCard = ({ product, index = 0 }: Props) => {
       }
 
       // Producto simple: agregar directo al carrito
-      CartCookiesClient.addItem({
-        productId: product.id,
-        quantity: 1,
-      });
+      try {
+        CartCookiesClient.addItem({ productId: product.id, quantity: 1 }, product.stock);
+      } catch (error) {
+        Toast.error(error instanceof CartFullError ? error.message : "No se pudo agregar al carrito");
+        return;
+      }
 
       // Actualizar el counter del navbar
       itemsInCart.set(CartCookiesClient.getTotalItems());
@@ -64,7 +67,7 @@ export const ProductCard = ({ product, index = 0 }: Props) => {
       setAddedToCart(true);
       setTimeout(() => setAddedToCart(false), 2000);
     },
-    [product.id, product.slug, product.hasVariants]
+    [product.id, product.slug, product.hasVariants, product.stock]
   );
 
   if (!currentImage) return null;

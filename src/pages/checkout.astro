@@ -1,8 +1,19 @@
 ---
 import MainLayout from "@/layouts/MainLayout.astro";
 import CheckoutForm from "@/components/CheckoutForm.astro";
+import { actions } from "astro:actions";
+
+// Se carga aquí y no en CheckoutForm porque un componente ya no puede redirigir:
+// para entonces la página empezó a enviarse y Astro lo ignora.
+const { data: carrito, error } = await Astro.callAction(actions.loadProductsFromCart, undefined);
+if (error || !carrito) return Astro.redirect("/cart");
+
+// Lo agotado o retirado no se cobra: el carrito ya le dijo cuál es y por qué. Si
+// no queda nada que comprar, vuelve ahí en vez de ver un checkout vacío.
+const products = carrito.filter(p => !p.unavailable);
+if (carrito.length > 0 && products.length === 0) return Astro.redirect("/cart");
 ---
 
 <MainLayout title="Checkout | Broquelizate">
-  <CheckoutForm />
+  <CheckoutForm products={products} />
 </MainLayout>

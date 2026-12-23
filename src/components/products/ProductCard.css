@@ -543,3 +543,15 @@
     font-size: 0.95rem;
   }
 }
+
+/* Teléfonos de 320px: un precio de cuatro cifras no cabe junto al botón del
+   carrito, así que va en su propia línea y las existencias quedan a su lado. */
+@media (max-width: 340px) {
+  .price-row {
+    padding-right: 0;
+  }
+
+  .stock-badge {
+    min-height: 44px;
+  }
+}
