@@ -65,37 +65,29 @@ export const getProductBySlug = defineAction({
             throw new ActionError({ code: 'NOT_FOUND', message: 'Producto no encontrado' });
         }
 
-        // ✅ Obtener TODAS las imágenes del producto (generales + variantes)
-        const allImages = await db
-            .select()
-            .from(ProductImage)
-            .where(eq(ProductImage.productId, product.id));
+        // Fotos y variantes a la vez: ninguna depende de la otra y la ficha espera a las dos.
+        const [allImages, variants]: [(typeof ProductImage.$inferSelect)[], VariantData[]] = await Promise.all([
+            db.select().from(ProductImage).where(eq(ProductImage.productId, product.id)),
+            product.hasVariants
+                ? db
+                    .select({
+                        id: ProductVariant.id,
+                        variantName: ProductVariant.variantName,
+                        variantValue: ProductVariant.variantValue,
+                        priceAdjustment: ProductVariant.priceAdjustment,
+                        stock: ProductVariant.stock,
+                        sku: ProductVariant.sku,
+                        isDefault: ProductVariant.isDefault,
+                        isActive: ProductVariant.isActive,
+                    })
+                    .from(ProductVariant)
+                    .where(eq(ProductVariant.productId, product.id))
+                : [],
+        ]);
 
         // ✅ Separar imágenes generales de imágenes de variantes
         const generalImages = allImages.filter(img => !img.variantId);
         const variantImages = allImages.filter(img => img.variantId);
-
-        console.log(`Producto: ${product.name}`);
-        console.log(`Imágenes generales: ${generalImages.length}`);
-        console.log(`Imágenes de variantes: ${variantImages.length}`);
-
-        // ✅ Si el producto tiene variantes, obtener la información de las variantes
-        let variants: VariantData[] = []; // ✅ CORRECCIÓN: Tipo explícito
-        if (product.hasVariants) {
-            variants = await db
-                .select({
-                    id: ProductVariant.id,
-                    variantName: ProductVariant.variantName,
-                    variantValue: ProductVariant.variantValue,
-                    priceAdjustment: ProductVariant.priceAdjustment,
-                    stock: ProductVariant.stock,
-                    sku: ProductVariant.sku,
-                    isDefault: ProductVariant.isDefault,
-                    isActive: ProductVariant.isActive,
-                })
-                .from(ProductVariant)
-                .where(eq(ProductVariant.productId, product.id));
-        }
 
         return {
             product: {

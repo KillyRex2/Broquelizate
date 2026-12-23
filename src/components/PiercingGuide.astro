@@ -77,11 +77,10 @@ const piercings: Piercing[] = [
 
     <!-- Rejilla de piercings -->
     <div class="categories-grid">
-      {piercings.map((p, index) => (
+      {piercings.map((p) => (
         <a
           href={`/products?piercing=${encodeURIComponent(p.value)}`}
           class="category-card"
-          style={`--delay: ${index * 0.1}s`}
         >
           <div class="card-photo">
             <img
@@ -190,7 +189,6 @@ const piercings: Piercing[] = [
     border: 1px solid rgba(234, 179, 8, 0.2);
     border-radius: 50px;
     margin-bottom: 24px;
-    animation: fadeInDown 0.6s ease-out;
   }
 
   .badge-dot {
@@ -214,7 +212,6 @@ const piercings: Piercing[] = [
     font-weight: 800;
     color: #fff;
     margin-bottom: 20px;
-    animation: fadeInUp 0.6s ease-out 0.1s both;
   }
 
   .gradient-text {
@@ -230,7 +227,6 @@ const piercings: Piercing[] = [
     max-width: 600px;
     margin: 0 auto;
     line-height: 1.8;
-    animation: fadeInUp 0.6s ease-out 0.2s both;
   }
 
   /* Grid de categorías */
@@ -251,7 +247,6 @@ const piercings: Piercing[] = [
     text-decoration: none;
     background: rgba(255, 255, 255, 0.03);
     border: 1px solid rgba(255, 255, 255, 0.07);
-    animation: fadeInUp 0.6s ease-out var(--delay) both;
     transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
@@ -371,7 +366,6 @@ const piercings: Piercing[] = [
     display: flex;
     justify-content: center;
     gap: 16px;
-    animation: fadeInUp 0.6s ease-out 0.6s both;
   }
 
   .btn-primary {
@@ -424,27 +418,7 @@ const piercings: Piercing[] = [
   }
 
   /* Animaciones */
-  @keyframes fadeInUp {
-    from {
-      opacity: 0;
-      transform: translateY(30px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
 
-  @keyframes fadeInDown {
-    from {
-      opacity: 0;
-      transform: translateY(-20px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
 
   @keyframes pulse {
     0%, 100% {

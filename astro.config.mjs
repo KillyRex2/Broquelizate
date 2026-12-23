@@ -14,6 +14,10 @@ export default defineConfig({
   output: "server",
   adapter: netlify(),
 
+  // Los estilos van dentro de cada página. Como archivos aparte, Safari pintaba la
+  // página nueva antes de aplicarlos: al navegar se veía el texto en crudo.
+  build: { inlineStylesheets: 'always' },
+
   vite: {
     optimizeDeps: {
       // Se declaran para que Vite las pre-bundlee al arrancar.

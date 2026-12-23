@@ -1,6 +1,6 @@
 ---
 // src/layouts/AuthLayout.astro
-import { ClientRouter } from "astro:transitions";
+import Navegacion from '@/components/shared/Navegacion.astro';
 import MetaPixel from '@/components/MetaPixel.astro';
 
 interface Props {
@@ -22,7 +22,7 @@ const { title = "Broquelizate", privada = false } = Astro.props;
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
     <meta name="robots" content="noindex, follow" />
-    <ClientRouter />
+    <Navegacion />
     {privada
       ? <meta name="referrer" content="no-referrer" />
       : <MetaPixel />}

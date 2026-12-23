@@ -326,11 +326,11 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
                   {orderDetails.vistaLimitada && (
                     <p class="lista-oculta">El detalle de los artículos no se muestra en este enlace.</p>
                   )}
-                  {orderDetails.products.map((product, i) => {
+                  {orderDetails.products.map((product) => {
                     const displayImage = getProductImage(product);
                     const hasVariant = !!product.variantDescription;
                     return (
-                      <div class="product-row" style={`animation-delay: ${i * 0.08}s`}>
+                      <div class="product-row">
                         <div class="product-img-wrap">
                           <img src={optimizeImage(displayImage, IMG_WIDTH.thumb)} alt={product.name} class="product-img" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/100x100/1a1a2e/eab308?text=Sin+imagen';" />
                           {product.quantity > 1 && <span class="qty-badge">{product.quantity}</span>}
@@ -629,7 +629,7 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
 .error-cta:hover { transform: translateY(-3px) scale(1.01); }
 
 /* ── Hero de exito ── */
-.success-hero { display: flex; align-items: center; gap: 20px; padding: 28px 32px; border-radius: var(--lg-radius); margin-bottom: 20px; background: rgba(34, 197, 94, 0.13); animation: fadeIn 0.5s ease-out; }
+.success-hero { display: flex; align-items: center; gap: 20px; padding: 28px 32px; border-radius: var(--lg-radius); margin-bottom: 20px; background: rgba(34, 197, 94, 0.13); }
 .success-hero.hero-unpaid { background: rgba(234, 179, 8, 0.14); }
 .success-checkmark { flex-shrink: 0; animation: scaleIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .success-text { flex: 1; }
@@ -641,7 +641,7 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
 .order-id-date { font-size: 0.75rem; color: var(--txt-3); }
 
 /* ── Banner de rastreo ── */
-.tracking-banner { display: flex; align-items: center; gap: 16px; padding: 20px 24px; border-radius: 24px; background: rgba(234, 179, 8, 0.16); margin-bottom: 16px; animation: fadeIn 0.6s ease-out 0.1s both; }
+.tracking-banner { display: flex; align-items: center; gap: 16px; padding: 20px 24px; border-radius: 24px; background: rgba(234, 179, 8, 0.16); margin-bottom: 16px; }
 .tracking-icon-wrap { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.6); box-shadow: var(--lg-thickness); border-radius: 16px; color: var(--gold-deep); flex-shrink: 0; }
 .tracking-info { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .tracking-label { font-size: 0.75rem; color: var(--txt-2); }
@@ -652,7 +652,7 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
 .tracking-btn:active { transform: scale(0.97); }
 
 /* ── WhatsApp ── */
-.whatsapp-banner { display: flex; align-items: center; gap: 16px; padding: 18px 24px; border-radius: 24px; background: rgba(34, 197, 94, 0.12); margin-bottom: 24px; animation: fadeIn 0.6s ease-out 0.2s both; }
+.whatsapp-banner { display: flex; align-items: center; gap: 16px; padding: 18px 24px; border-radius: 24px; background: rgba(34, 197, 94, 0.12); margin-bottom: 24px; }
 .wa-icon { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.6); box-shadow: var(--lg-thickness); border-radius: 16px; color: #0f7a41; flex-shrink: 0; }
 .wa-text { flex: 1; }
 .wa-title { display: block; font-size: 0.9rem; font-weight: 600; color: var(--txt); }
@@ -683,7 +683,7 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
 .os-right { position: sticky; top: 24px; }
 
 /* ── Cards ── */
-.os-card { border-radius: var(--lg-radius); overflow: hidden; animation: fadeInUp 0.5s ease-out both; }
+.os-card { border-radius: var(--lg-radius); overflow: hidden; }
 .card-header { display: flex; align-items: center; gap: 12px; padding: 20px 24px; border-bottom: 1px solid rgba(255, 255, 255, 0.6); }
 .header-icon { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 14px; color: var(--gold-deep); flex-shrink: 0; }
 .card-title { font-size: 1.05rem; font-weight: 700; color: var(--txt); flex: 1; }
@@ -691,7 +691,7 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
 
 /* ── Productos ── */
 .products-list { padding: 8px 0; }
-.product-row { display: flex; align-items: flex-start; gap: 16px; padding: 16px 24px; border-bottom: 1px solid rgba(255, 255, 255, 0.5); animation: fadeIn 0.4s ease-out both; transition: background 0.2s; }
+.product-row { display: flex; align-items: flex-start; gap: 16px; padding: 16px 24px; border-bottom: 1px solid rgba(255, 255, 255, 0.5); transition: background 0.2s; }
 .product-row:last-child { border-bottom: none; }
 .product-row:hover { background: rgba(255, 255, 255, 0.35); }
 
@@ -775,8 +775,6 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
   .header-icon, .trust-item, .action-btn, .error-icon { background: rgba(255, 255, 255, 0.93); }
 }
 
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes scaleIn { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: scale(1); } }
 @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(1.3); } }
 

@@ -1,5 +1,5 @@
 ---
-import { ClientRouter } from 'astro:transitions';
+import Navegacion from '@/components/shared/Navegacion.astro';
 import ToasterProvider from '@/components/shared/ToasterProvider';
 import SideBar from '@/components/admin/Sidebar.astro';
 import AdminHeader from '@/components/admin/AdminHeader.astro';
@@ -24,7 +24,7 @@ if (import.meta.env.SSR) {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{title} - Panel de Administración</title>
-  <ClientRouter />
+  <Navegacion />
   <style>
     /* Ancho del sidebar en desktop */
     .sidebar-container {

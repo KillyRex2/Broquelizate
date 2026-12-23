@@ -772,14 +772,13 @@ let relatedProducts: any[] = [];
 
 .product-container { position: relative; z-index: 10; max-width: 1400px; margin: 0 auto; padding: 0 24px; }
 
-.breadcrumb { display: flex; align-items: center; gap: 10px; margin-bottom: 32px; padding: 14px 22px; border-radius: 999px; animation: fadeIn 0.4s ease-out; }
+.breadcrumb { display: flex; align-items: center; gap: 10px; margin-bottom: 32px; padding: 14px 22px; border-radius: 999px; }
 .breadcrumb-link { display: flex; align-items: center; gap: 6px; color: var(--txt-2); text-decoration: none; font-size: 0.9rem; font-weight: 500; transition: color 0.2s; position: relative; z-index: 3; }
 .breadcrumb-link:hover { color: var(--gold-deep); }
 .breadcrumb-sep { color: var(--txt-3); opacity: 0.55; position: relative; z-index: 3; }
 .breadcrumb-current { color: var(--txt); font-weight: 600; font-size: 0.9rem; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; z-index: 3; }
 
 .product-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 56px; margin-bottom: 80px; }
-.images-column { animation: fadeInLeft 0.6s ease-out; }
 
 .media-wrap { display: grid; grid-template-columns: 1fr; gap: 14px; }
 .media-wrap.has-thumbs { grid-template-columns: 84px 1fr; }
@@ -805,7 +804,6 @@ let relatedProducts: any[] = [];
 .product-desc { font-size: 0.95rem; line-height: 1.8; color: var(--txt-2); }
 
 /* Cabecera sobre el fondo, sin card */
-.info-column { animation: fadeInRight 0.6s ease-out; }
 .product-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; background: rgba(255,255,255,0.16); backdrop-filter: var(--lg-blur); -webkit-backdrop-filter: var(--lg-blur); box-shadow: var(--lg-thickness); }
 .badge-category { color: #7c4a02; }
@@ -950,9 +948,6 @@ let relatedProducts: any[] = [];
   .lb-backdrop { background: rgba(250,250,252,0.97); }
 }
 
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes fadeInLeft { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: translateX(0); } }
-@keyframes fadeInRight { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
 .animate-spin { animation: spin 1s linear infinite; }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
@@ -1107,6 +1102,7 @@ let relatedProducts: any[] = [];
     let currentCombination: any = null;
     let selectedVariants: Record<string, string> = {};
     let isAddingToCart = false;
+    let relojDelAviso = 0;
 
     // Lo que suma la personalización (piezas/dijes extra). Lo calcula
     // ProductCustomization y avisa con el evento 'cust:extra'.
@@ -1132,14 +1128,16 @@ let relatedProducts: any[] = [];
 
     function showMessage(message: string, type: 'info' | 'error' | 'success' = 'info'): void {
       if (!variantMessage) return;
+      // El reloj del aviso anterior escondía este antes de tiempo.
+      window.clearTimeout(relojDelAviso);
       variantMessage.textContent = message;
       variantMessage.className = `msg ${type}`;
-      
-      const hideTimeout = window.setTimeout(() => {
-        variantMessage.classList.add('hidden');
-      }, 5000);
-      
-      (variantMessage as any)._hideTimeout = hideTimeout;
+      relojDelAviso = window.setTimeout(ocultarMensaje, 5000);
+    }
+
+    function ocultarMensaje(): void {
+      window.clearTimeout(relojDelAviso);
+      variantMessage?.classList.add('hidden');
     }
 
     function updateQuantity(newQty: number): void {
@@ -1212,6 +1210,8 @@ let relatedProducts: any[] = [];
       };
 
       renderPrice();
+      // Ya eligió: "Selecciona las opciones" sobra.
+      ocultarMensaje();
 
       if (stockLine) {
         const isInStock = combo.stock > 0;
