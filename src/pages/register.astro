@@ -137,7 +137,7 @@ if (isLoggedIn) {
       <label class="terms-checkbox">
         <input type="checkbox" id="terms" name="terms" required />
         <span class="checkmark"></span>
-        <span>Acepto los <a href="/terminos" target="_blank">términos y condiciones</a></span>
+        <span>Acepto los <a href="/terminos-y-condiciones" target="_blank">términos y condiciones</a></span>
       </label>
 
       <!-- Botón Submit -->
@@ -148,6 +148,15 @@ if (isLoggedIn) {
         </svg>
       </button>
     </form>
+
+    <!-- Después de registrarse -->
+    <div id="register-listo" class="register-listo" role="status" tabindex="-1" hidden>
+      <h1>Revisa tu correo</h1>
+      <p>
+        Mandamos un enlace a <strong></strong>. Ábrelo para terminar de crear tu cuenta; vence en 24 horas.
+      </p>
+      <p>¿No llegó? Revisa el correo no deseado o <button type="button" id="register-otra-vez">inténtalo de nuevo</button>.</p>
+    </div>
 
     <!-- Footer -->
     <div class="register-footer">
@@ -184,6 +193,13 @@ if (isLoggedIn) {
     color: #888;
     font-size: 14px;
   }
+
+  .register-card > [hidden] { display: none; }
+  .register-listo:focus { outline: none; }
+  .register-listo h1 { color: #fff; font-size: 26px; font-weight: 700; margin-bottom: 12px; }
+  .register-listo p { color: #a3a3a3; font-size: 15px; line-height: 1.6; margin-bottom: 12px; }
+  .register-listo strong { color: #fff; overflow-wrap: anywhere; }
+  .register-listo button { background: none; border: none; padding: 0; color: #eab308; font: inherit; text-decoration: underline; cursor: pointer; }
 
   /* Google Button */
   .google-btn {
@@ -483,11 +499,11 @@ if (isLoggedIn) {
 </style>
 
 <script>
-  import { navigate } from "astro:transitions/client";
   import Swal from "sweetalert2";
   import { signIn } from "auth-astro/client";
   import { actions } from "astro:actions";
-  import { signInWithCredentials } from "@/utils/auth-client";
+  import { mensajeDeError } from "@/utils/auth-form";
+  import { errorDePassword } from "@/utils/password";
 
   document.addEventListener('astro:page-load', () => {
     const form = document.getElementById('register-form') as HTMLFormElement | null;
@@ -580,12 +596,8 @@ if (isLoggedIn) {
       if (!password) {
         showFieldError(passwordInput, passwordError, 'La contraseña es requerida');
         isValid = false;
-      } else if (password.length < 8) {
-        showFieldError(passwordInput, passwordError, 'Mínimo 8 caracteres');
-        isValid = false;
-      } else if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
-        // Mismas reglas que el servidor (antes se aceptaba aquí y allá se rechazaba)
-        showFieldError(passwordInput, passwordError, 'Usa al menos una mayúscula, una minúscula y un número');
+      } else if (errorDePassword(password)) {
+        showFieldError(passwordInput, passwordError, errorDePassword(password)!);
         isValid = false;
       } else {
         clearFieldError(passwordInput, passwordError);
@@ -654,68 +666,43 @@ if (isLoggedIn) {
       btnSubmit.classList.add('loading');
       if (btnText) btnText.textContent = 'Creando cuenta...';
 
-      let leaving = false;
-      try {
-        // Antes se mandaba a /api/auth/register, que no existe (esa ruta la
-        // atiende Auth.js y respondía error): ninguna cuenta se creaba.
-        const email = emailInput.value.trim().toLowerCase();
-        const password = passwordInput.value;
-        const formData = new FormData();
-        formData.append('name', nameInput.value.trim());
-        formData.append('email', email);
-        formData.append('password', password);
+      const email = emailInput.value.trim().toLowerCase();
+      const formData = new FormData();
+      formData.append('name', nameInput.value.trim());
+      formData.append('email', email);
+      formData.append('password', passwordInput.value);
 
-        const { error } = await actions.registerUser(formData);
-        if (error) {
-          const fieldErrors = (error as any).fields as Record<string, string[] | undefined> | undefined;
-          const firstFieldError = fieldErrors && Object.values(fieldErrors).flat().find(Boolean);
-          throw new Error(firstFieldError || error.message || 'Error al crear la cuenta');
-        }
+      const { error } = await actions.registerUser(formData)
+        .catch(() => ({ error: { message: 'No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.' } }));
 
-        // Cuenta creada: se inicia sesión de una vez
-        const login = await signInWithCredentials(email, password);
-        leaving = true;
-        if (login.ok) {
-          await Swal.fire({
-            icon: 'success',
-            title: '¡Cuenta creada!',
-            text: 'Ya iniciaste sesión.',
-            confirmButtonColor: '#eab308',
-            background: '#1a1a1a',
-            color: '#fff',
-            timer: 1800,
-          });
-          window.location.assign('/');
-        } else {
-          await Swal.fire({
-            icon: 'success',
-            title: '¡Cuenta creada!',
-            text: 'Tu cuenta ha sido creada. Ahora inicia sesión.',
-            confirmButtonColor: '#eab308',
-            background: '#1a1a1a',
-            color: '#fff'
-          });
-          navigate('/login');
-        }
+      btnSubmit.disabled = false;
+      btnSubmit.classList.remove('loading');
+      if (btnText) btnText.textContent = 'Crear cuenta';
 
-      } catch (error: any) {
-        console.error('Error de registro:', error);
-        
+      if (error) {
         Swal.fire({
           icon: 'error',
-          title: 'Error al crear cuenta',
-          text: error.message || 'Ocurrió un error. Intenta de nuevo.',
+          title: 'No se pudo crear tu cuenta',
+          text: mensajeDeError(error),
           confirmButtonColor: '#eab308',
           background: '#1a1a1a',
           color: '#fff'
         });
-      } finally {
-        if (!leaving) {
-          btnSubmit.disabled = false;
-          btnSubmit.classList.remove('loading');
-          if (btnText) btnText.textContent = 'Crear cuenta';
-        }
+        return;
       }
+
+      // La cuenta se crea al confirmar el correo.
+      const listo = document.getElementById('register-listo')!;
+      listo.querySelector('strong')!.textContent = email;
+      listo.hidden = false;
+      listo.focus();
+      document.querySelectorAll<HTMLElement>('.register-card > :not(#register-listo):not(.register-footer)').forEach(el => { el.hidden = true; });
+    });
+
+    // Se equivocó de correo o no le llegó: regresa al formulario como lo dejó.
+    document.getElementById('register-otra-vez')?.addEventListener('click', () => {
+      document.querySelectorAll<HTMLElement>('.register-card > *').forEach(el => { el.hidden = el.id === 'register-listo'; });
+      emailInput.focus();
     });
   });
 </script>

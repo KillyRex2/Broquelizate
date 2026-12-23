@@ -2,6 +2,7 @@ import type { MiddlewareNext } from "astro";
 import { defineMiddleware } from "astro:middleware";
 import { getSession } from 'auth-astro/server';
 import { db, User, sql } from 'astro:db';
+import { huella } from '@/utils/enlaces';
 
 const privateRoutes = ['/protected'];
 const notAuthenticatedRoutes = ['/login', '/register'];
@@ -11,7 +12,7 @@ export const onRequest = defineMiddleware(
     async ({ url, locals, redirect, request }, next) => {
 
     const session = await getSession(request);
-    const isLoggedIn = !!session;
+    let isLoggedIn = !!session;
     const user = session?.user; 
  
     locals.isLoggedIn = isLoggedIn;
@@ -28,7 +29,13 @@ export const onRequest = defineMiddleware(
                 .where(sql`lower(${User.email}) = ${user.email.trim().toLowerCase()}`)
                 .get();
 
-            if (fullUser) {
+            const huellaDeSesion = (user as any).huella;
+            if (fullUser && huellaDeSesion && huellaDeSesion !== huella(fullUser.password)) {
+                // La contraseña cambió después de abrir esta sesión: ya no vale.
+                // Es lo que saca a quien haya entrado con la anterior.
+                isLoggedIn = false;
+                locals.isLoggedIn = false;
+            } else if (fullUser) {
                 locals.user = {
                     id: fullUser.id,
                     name: fullUser.name,
@@ -40,12 +47,12 @@ export const onRequest = defineMiddleware(
                 };
                 locals.isAdmin = fullUser.rol === 'admin';
             } else {
-                // Fallback si no encuentra en BD
+                // Fallback si no encuentra en BD. Sin admin: una cuenta borrada
+                // conservaba el panel mientras durara su sesión.
                 locals.user = {
                     name: user.name!,
                     email: user.email!,
                 };
-                locals.isAdmin = (user as any).rol === 'admin';
             }
         } catch (error) {
             console.error('Error obteniendo usuario en middleware:', error);

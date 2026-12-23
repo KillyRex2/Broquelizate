@@ -105,7 +105,8 @@ function shell(content: string, preheader: string): string {
 <!-- Preheader: el texto que se ve en la bandeja junto al asunto -->
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(preheader)}</div>
 
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:24px 12px;">
+<!-- table-layout:fixed: sin él, el max-width de adentro no aplica y en el celular el correo se corta -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:24px 12px;table-layout:fixed;">
   <tr>
     <td align="center">
       <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:100%;background-color:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,0.06);">
@@ -124,7 +125,7 @@ function shell(content: string, preheader: string): string {
         <tr>
           <td style="background-color:#fafaf9;padding:24px 32px;text-align:center;border-top:1px solid #eeeeee;">
             <p style="margin:0 0 10px;color:${INK_3};font-size:12px;line-height:1.6;">
-              ¿Dudas sobre tu pedido?
+              ¿Dudas?
               <a href="https://wa.me/${WHATSAPP}" style="color:${GOLD_DEEP};text-decoration:underline;">Escríbenos por WhatsApp</a>
             </p>
             <p style="margin:0;color:#a1a1aa;font-size:11px;">
@@ -501,4 +502,44 @@ export function contactMessageEmail(c: ContactMessageData): string {
         </tr>`;
 
   return shell(content, `${c.name}: ${c.message.slice(0, 90)}`);
+}
+
+export interface AccountEmailData {
+  titulo: string;
+  /** Párrafos. Texto nuestro: nunca lo que escribió quien llenó el formulario. */
+  texto: string[];
+  boton: string;
+  url: string;
+  nota: string;
+}
+
+/**
+ * Correos de la cuenta: confirmarla o cambiar la contraseña.
+ *
+ * No llevan el nombre que se escribió al registrarse. Cualquiera puede llenar el
+ * formulario con el correo de otra persona, y poner ahí ese nombre dejaría mandar
+ * mensajes a desconocidos desde la dirección de la tienda.
+ */
+export function accountEmail(c: AccountEmailData): string {
+  const content = `
+        <tr>
+          <td style="padding:36px 32px 0;">
+            <h1 style="margin:0 0 14px;color:${INK};font-size:22px;font-weight:800;">${esc(c.titulo)}</h1>
+            ${c.texto.map(p => `<p style="margin:0 0 12px;color:${INK_2};font-size:15px;line-height:1.6;">${esc(p)}</p>`).join('')}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:16px 32px 8px;text-align:center;">
+            <a href="${esc(c.url)}" style="display:inline-block;background-color:${GOLD};color:${INK};font-size:15px;font-weight:700;text-decoration:none;padding:14px 32px;border-radius:12px;">${esc(c.boton)}</a>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:16px 32px 36px;">
+            <p style="margin:0 0 12px;color:${INK_3};font-size:13px;line-height:1.6;">${esc(c.nota)}</p>
+            <p style="margin:0;color:${INK_3};font-size:12px;line-height:1.6;">
+              Si el botón no abre, copia este enlace en tu navegador:<br><a href="${esc(c.url)}" style="color:${GOLD_DEEP};word-break:break-all;">${esc(c.url)}</a>
+            </p>
+          </td>
+        </tr>`;
+  return shell(content, c.texto[0] ?? c.titulo);
 }

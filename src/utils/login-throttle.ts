@@ -123,6 +123,31 @@ export async function registrarFallo(email: string, ip: string): Promise<void> {
   }
 }
 
+const MAX_CORREOS = 3;
+const MAX_CORREOS_POR_IP = 10;
+
+/**
+ * ¿Se le puede mandar otro correo de cuenta (confirmar, recuperar)?
+ *
+ * Tres por dirección cada 15 minutos. Sin esto, cualquiera podría llenarle la
+ * bandeja a otra persona escribiendo su correo en el formulario una y otra vez.
+ * Si la base falla se deja pasar, por la misma razón que en puedeIntentar.
+ */
+export async function puedePedirCorreo(email: string, ip: string): Promise<boolean> {
+  const ahora = Date.now();
+  const llaves: Array<[string, number]> = [[`correo:${email}`, MAX_CORREOS], [`correo-ip:${ip}`, MAX_CORREOS_POR_IP]];
+  try {
+    for (const [key] of llaves) {
+      const fila = await leer(key);
+      if (fila?.lockedUntil && new Date(fila.lockedUntil).getTime() > ahora) return false;
+    }
+    for (const [key, maximo] of llaves) await sumarFallo(key, maximo, ahora);
+  } catch (e) {
+    console.error('⚠️ No se pudo consultar el freno de correos, se deja pasar:', e);
+  }
+  return true;
+}
+
 /** Entró bien: se borra el contador para que no arrastre fallos viejos. */
 export async function limpiarIntentos(email: string, ip: string): Promise<void> {
   try {

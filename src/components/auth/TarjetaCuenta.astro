@@ -1,0 +1,54 @@
+---
+// src/components/auth/TarjetaCuenta.astro
+//
+// La tarjeta de las páginas de la cuenta: recuperar, elegir contraseña y
+// confirmar. Mismo aspecto que login y registro.
+interface Props {
+  titulo: string;
+  texto: string;
+}
+const { titulo, texto } = Astro.props;
+---
+
+<div class="cuenta-card">
+  <h1>{titulo}</h1>
+  <p class="cuenta-texto">{texto}</p>
+  <slot />
+</div>
+
+<style is:global>
+  .cuenta-card {
+    background: rgba(20, 20, 20, 0.95);
+    border-radius: 24px;
+    padding: 40px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+  }
+  .cuenta-card h1 { color: #fff; font-size: 26px; font-weight: 700; margin-bottom: 10px; }
+  .cuenta-card .cuenta-texto { color: #a3a3a3; font-size: 15px; line-height: 1.6; margin-bottom: 24px; }
+  .cuenta-card strong { color: #fff; overflow-wrap: anywhere; }
+  .cuenta-card form { display: flex; flex-direction: column; gap: 18px; }
+  .cuenta-card label { display: flex; flex-direction: column; gap: 8px; color: #a3a3a3; font-size: 14px; font-weight: 500; }
+  .cuenta-card input:not([type='hidden']) {
+    width: 100%; padding: 14px 16px; background: rgba(0, 0, 0, 0.5); color: #fff; font-size: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 10px;
+  }
+  .cuenta-card input:focus { outline: none; border-color: #eab308; box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.2); }
+  .cuenta-card .cuenta-ayuda { color: #8a8a8a; font-size: 13px; font-weight: 400; }
+  .cuenta-card .cuenta-error { color: #f87171; font-size: 14px; line-height: 1.5; }
+  .cuenta-card .cuenta-error:empty { display: none; }
+  .cuenta-card .cuenta-boton {
+    display: block; width: 100%; padding: 16px 24px; border: none; border-radius: 12px; cursor: pointer;
+    background: linear-gradient(135deg, #eab308, #f59e0b); color: #000; font-size: 16px; font-weight: 600;
+    text-align: center; text-decoration: none;
+  }
+  .cuenta-card .cuenta-boton:disabled { opacity: 0.7; cursor: progress; }
+  .cuenta-card .cuenta-boton:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .cuenta-card .cuenta-pie { margin-top: 22px; text-align: center; color: #8a8a8a; font-size: 14px; }
+  .cuenta-card a:not(.cuenta-boton) { color: #eab308; }
+  .cuenta-card [hidden] { display: none; }
+  @media (max-width: 480px) {
+    .cuenta-card { padding: 28px 20px; border-radius: 20px; }
+    .cuenta-card h1 { font-size: 22px; }
+  }
+</style>

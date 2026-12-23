@@ -1,0 +1,44 @@
+---
+// src/pages/recuperar-contrasena.astro
+import AuthLayout from '@/layouts/AuthLayout.astro';
+import TarjetaCuenta from '@/components/auth/TarjetaCuenta.astro';
+---
+
+<AuthLayout title="Recuperar contraseña - Broquelizate" privada>
+  <TarjetaCuenta titulo="Recupera tu contraseña" texto="Escribe el correo de tu cuenta y te mandamos un enlace para elegir una nueva.">
+    <form id="form-recuperar" novalidate>
+      <label>
+        Correo electrónico
+        <input type="email" name="email" autocomplete="email" placeholder="tu@email.com" required />
+      </label>
+      <p class="cuenta-error" role="alert"></p>
+      <button type="submit" class="cuenta-boton">Enviar enlace</button>
+    </form>
+    <div id="enlace-enviado" role="status" hidden>
+      <p class="cuenta-texto">
+        Si <strong></strong> tiene una cuenta, en unos minutos le llega un correo con el enlace. Vence en una hora.
+        Si no lo ves, revisa el correo no deseado.
+      </p>
+    </div>
+    <p class="cuenta-pie"><a href="/login">Volver a iniciar sesión</a></p>
+  </TarjetaCuenta>
+</AuthLayout>
+
+<script>
+  import { actions } from 'astro:actions';
+  import { alEnviar, recordarCorreo } from '@/utils/auth-form';
+
+  document.addEventListener('astro:page-load', () => {
+    const form = document.getElementById('form-recuperar') as HTMLFormElement | null;
+    if (!form) return;
+    alEnviar(form, actions.requestPasswordReset, () => {
+      const email = String(new FormData(form).get('email')).trim();
+      recordarCorreo(email);
+      const listo = document.getElementById('enlace-enviado')!;
+      listo.querySelector('strong')!.textContent = email;
+      listo.hidden = false;
+      form.hidden = true;
+      document.querySelector<HTMLElement>('.cuenta-card > .cuenta-texto')!.hidden = true;
+    });
+  });
+</script>

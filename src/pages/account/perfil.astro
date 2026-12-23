@@ -2,7 +2,7 @@
 // src/pages/account/perfil.astro
 import MainLayout from '@/layouts/MainLayout.astro';
 import { db, orders } from 'astro:db';
-import { eq } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { formatDate } from '@/utils/datetime';
 import { esSoloIntento, esVenta } from '@/utils/order-status';
 
@@ -33,7 +33,7 @@ try {
   const ordersData = (await db
     .select()
     .from(orders)
-    .where(eq(orders.customerEmail, user!.email))
+    .where(sql`lower(${orders.customerEmail}) = ${user!.email.toLowerCase()}`)
     .all()).filter(o => !esSoloIntento(o));
   
   stats.totalOrders = ordersData.length;
@@ -1387,10 +1387,8 @@ function getInitials(name: string): string {
           const result = await response.json();
 
           if (result.success) {
-            showToast('Contraseña actualizada correctamente');
-            (passwordForm as HTMLFormElement).reset();
-            passwordForm.classList.add('hidden');
-            changePasswordBtn?.classList.remove('hidden');
+            // Cambiarla cierra todas las sesiones, esta incluida.
+            window.location.assign('/login?aviso=contrasena');
           } else {
             showToast(result.error || 'Error al actualizar contraseña', true);
           }

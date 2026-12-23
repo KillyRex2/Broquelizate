@@ -2,16 +2,14 @@
 // src/components/CheckoutForm.astro
 import { Formatter } from '../utils';
 import type { CartProductItem } from '@/interfaces';
-import { getSession } from 'auth-astro/server';
 import ShippingCalculator from '@/components/ShippingCalculator.astro';
 import CheckoutProgress from '@/components/shared/CheckoutProgressBar.astro'; 
 import { optimizeImage, IMG_WIDTH } from '@/utils/images';
 import { STORE_PICKUP, storeAddressLine, pickupReadyText } from '@/utils/store';
 
-const session = await getSession(Astro.request);
-const userEmail = session?.user?.email || '';
-const userName = session?.user?.name || '';
-const isAuthenticated = !!session?.user;
+const { user, isLoggedIn: isAuthenticated } = Astro.locals;
+const userEmail = user?.email || '';
+const userName = user?.name || '';
 
 interface Props {
   /** Lo que se va a cobrar. Lo carga la página, que es quien puede redirigir. */
