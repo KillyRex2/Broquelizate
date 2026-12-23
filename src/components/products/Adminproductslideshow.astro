@@ -277,19 +277,8 @@ const fullImages = images.map(image =>
     });
   }
 
-  // Astro View Transitions
-  document.addEventListener('astro:page-load', () => {
-    // Limpiar flags de init para re-inicializar tras navegación
-    document.querySelectorAll<HTMLElement>('.admin-slideshow').forEach(el => {
-      el.dataset.init = '0';
-    });
-    initAdminSlideshows();
-  });
-
-  // Primera carga
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initAdminSlideshows, { once: true });
-  } else {
-    initAdminSlideshows();
-  }
+  // La marca data-init no se borra: borrarla en page-load enganchaba todo dos veces
+  // en la primera carga y la flecha avanzaba de dos en dos.
+  initAdminSlideshows();
+  document.addEventListener('astro:page-load', initAdminSlideshows);
 </script>

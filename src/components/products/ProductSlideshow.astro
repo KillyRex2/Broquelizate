@@ -17,6 +17,10 @@ const fullImages = images.map(image => {
         : `/images/products/${image}`;
 });
 
+// Versión chica de cada foto para el relleno desenfocado: pesa casi nada y, en
+// computadora, es la misma que ya se bajó para la miniatura.
+const rellenos = images.map((image, i) => image.startsWith('http') ? optimizeImage(image, IMG_WIDTH.thumb) : fullImages[i]);
+
 const isSingle = fullImages.length <= 1;
 ---
 
@@ -24,7 +28,7 @@ const isSingle = fullImages.length <= 1;
     <div class="slider-container">
         <div class="slider-wrapper">
             {fullImages.map((image, index) => (
-                <div class={`slide ${index === 0 ? 'active' : ''}`} data-index={index}>
+                <div class={`slide ${index === 0 ? 'active' : ''}`} data-index={index} style={`--foto: url("${rellenos[index]}")`}>
                     <img
                         src={image}
                         alt={nombre ? `${nombre}${index ? `, foto ${index + 1}` : ''}` : `Foto ${index + 1}`}
@@ -130,7 +134,18 @@ const isSingle = fullImages.length <= 1;
         z-index: 2;
     }
 
+    /* Relleno: la misma foto, desenfocada. Con una foto que no es cuadrada
+       quedaban franjas de otro color a los lados. */
+    .slide::before {
+        content: '';
+        position: absolute;
+        inset: -30px;
+        background: var(--foto) center / cover no-repeat;
+        filter: blur(22px);
+    }
+
     .slide img {
+        position: relative;
         width: 100%;
         height: 100%;
         /* contain = nunca se recorta la pieza.
@@ -337,7 +352,8 @@ const isSingle = fullImages.length <= 1;
 
     @media (max-width: 480px) {
         .slider-container {
-            max-height: 400px;
+            /* Cuadrado completo: el tope de 400px lo dejaba más ancho que alto. */
+            max-height: none;
             border-radius: 14px;
         }
 
@@ -357,7 +373,6 @@ const isSingle = fullImages.length <= 1;
 
 <script>
     import { optimizeImage, IMG_WIDTH } from '@/utils/images';
-    const slidersInitialized = new Set<string>();
 
     // Muestra u oculta flechas / indicadores / contador según el nº de imágenes
     function toggleControls(slider: Element, count: number): void {
@@ -367,7 +382,11 @@ const isSingle = fullImages.length <= 1;
         slider.querySelector('.counter')?.classList.toggle('single', single);
     }
 
-    function buildSlides(slider: Element, newImages: string[], sliderId: string): void {
+    const ponerRelleno = (slide: HTMLElement, foto: string) =>
+        slide.style.setProperty('--foto', `url("${optimizeImage(foto, IMG_WIDTH.thumb)}")`);
+
+    function buildSlides(slider: Element, rawImages: string[], sliderId: string): void {
+        const newImages = rawImages.map(img => optimizeImage(img, IMG_WIDTH.main));
         const wrapper = slider.querySelector('.slider-wrapper');
         const indicators = slider.querySelector('.indicators');
         const totalSpan = slider.querySelector('.counter .total');
@@ -381,6 +400,7 @@ const isSingle = fullImages.length <= 1;
             const slide = document.createElement('div');
             slide.className = `slide ${index === 0 ? 'active' : ''}`;
             slide.dataset.index = index.toString();
+            ponerRelleno(slide, rawImages[index]);
             slide.innerHTML = `<img src="${image}" alt="Producto ${index + 1}" loading="${index === 0 ? 'eager' : 'lazy'}" class="slide-image" draggable="false" />`;
             wrapper.appendChild(slide);
 
@@ -419,6 +439,7 @@ const isSingle = fullImages.length <= 1;
             const newSlide = document.createElement('div');
             newSlide.className = 'slide';
             newSlide.dataset.index = '0';
+            ponerRelleno(newSlide, rawImages[0]);
             newSlide.style.opacity = '0';
             newSlide.style.visibility = 'visible';
             newSlide.style.zIndex = '3';
@@ -433,9 +454,9 @@ const isSingle = fullImages.length <= 1;
             newSlide.style.transition = 'opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1)';
             newSlide.style.opacity = '1';
 
-            setTimeout(() => buildSlides(slider, newImages, sliderId), 520);
+            setTimeout(() => buildSlides(slider, rawImages, sliderId), 520);
         } else {
-            buildSlides(slider, newImages, sliderId);
+            buildSlides(slider, rawImages, sliderId);
         }
     }
 
@@ -481,13 +502,16 @@ const isSingle = fullImages.length <= 1;
     }
 
     function initializeSliders(): void {
-        const sliders = document.querySelectorAll('.product-slider');
+        const sliders = document.querySelectorAll<HTMLElement>('.product-slider');
 
         sliders.forEach(slider => {
             const sliderId = slider.getAttribute('data-slider-id') || 'main-slider';
 
-            if (slidersInitialized.has(sliderId)) return;
-            slidersInitialized.add(sliderId);
+            // La marca va en el elemento. Antes era una lista que se vaciaba en
+            // page-load: al entrar directo a un producto quedaba todo enganchado dos
+            // veces, y con dos fotos la flecha avanzaba y regresaba en el mismo toque.
+            if (slider.dataset.listo) return;
+            slider.dataset.listo = 'true';
 
             // Indicadores
             slider.querySelectorAll('.indicator').forEach((indicator, index: number) => {
@@ -537,23 +561,9 @@ const isSingle = fullImages.length <= 1;
         });
     }
 
-    function cleanupSliders(): void {
-        slidersInitialized.clear();
-    }
-
     (window as any).updateSliderImages = updateSliderImages;
     (window as any).showSlide = showSlide;
 
-    document.addEventListener('astro:page-load', () => {
-        cleanupSliders();
-        initializeSliders();
-    });
-
-    document.addEventListener('astro:before-preparation', cleanupSliders);
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initializeSliders, { once: true });
-    } else {
-        initializeSliders();
-    }
+    initializeSliders();
+    document.addEventListener('astro:page-load', initializeSliders);
 </script>
