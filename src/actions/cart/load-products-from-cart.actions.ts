@@ -7,11 +7,10 @@ import {
   eq, 
   inArray, 
   Product, 
-  ProductImage, 
-  ProductVariantCombination,
-  VariantCombinationItem 
+  ProductImage 
 } from 'astro:db';
 import { parseCustomizationFields, getCustomizationExtra } from '@/utils/customization';
+import { loadVariantCatalog, requiresVariant, resolveVariant } from '@/utils/variant-selection';
 
 export const loadProductsFromCart = defineAction({
     input: z.any().optional(),
@@ -37,9 +36,6 @@ export const loadProductsFromCart = defineAction({
         
 
         const productIds = [...new Set(cart.map(item => item.productId))];
-        const combinationIds = cart
-            .filter(item => item.combinationId)
-            .map(item => item.combinationId as string);
 
         // ✅ OBTENER IMÁGENES
         const allImages = await db
@@ -53,23 +49,9 @@ export const loadProductsFromCart = defineAction({
             .from(Product)
             .where(inArray(Product.id, productIds));
 
-        // ✅ OBTENER COMBINACIONES DE VARIANTES
-        let variantCombinations: any[] = [];
-        let variantCombinationItems: any[] = [];
-        
-        if (combinationIds.length > 0) {
-            variantCombinations = await db
-                .select()
-                .from(ProductVariantCombination)
-                .where(inArray(ProductVariantCombination.id, combinationIds));
-
-            // ✅ OBTENER LOS ITEMS DE CADA COMBINACIÓN (para saber qué variantIds tiene cada combinación)
-            variantCombinationItems = await db
-                .select()
-                .from(VariantCombinationItem)
-                .where(inArray(VariantCombinationItem.combinationId, combinationIds));
-
-        }
+        // Variantes y combinaciones: las resuelve el mismo código que cobra, para
+        // que el carrito nunca muestre un precio distinto del que se va a pagar.
+        const catalog = await loadVariantCatalog(productIds);
 
         // ✅ PROCESAR CADA ITEM DEL CARRITO
         const productsWithDetails: CartProductItem[] = cart.map((item): CartProductItem => {
@@ -93,33 +75,22 @@ export const loadProductsFromCart = defineAction({
                 || productImages.find(img => !img.variantId)
                 || productImages[0];
             const baseImageUrl = generalImage?.image || 'https://placehold.co/400x400/1a1a1a/eab308?text=Sin+Imagen';
-            console.log('IMG ROW COMPLETA:', JSON.stringify(productImages[0], null, 2));
-            const _combo = variantCombinations.find(c => c.id === item.combinationId);
-            console.log('COMBO ROW COMPLETA:', JSON.stringify(_combo, null, 2));
-            // ✅ BUSCAR IMAGEN ESPECÍFICA DE VARIANTE
-// ✅ BUSCAR IMAGEN ESPECÍFICA DE VARIANTE
-            let variantImageUrl: string | undefined;
 
-            if (item.combinationId) {
-                const combination = variantCombinations.find(c => c.id === item.combinationId);
+            const elegida = resolveVariant(
+                { ...item, variantCombination: item.variantName },
+                basePrice,
+                catalog
+            );
+            // Eligió una variante que ya no existe o se desactivó: se muestra sin
+            // existencias, y el checkout le pide elegirla de nuevo.
+            const yaNoExiste = !elegida && dbProduct.hasVariants && requiresVariant(dbProduct.id, catalog);
 
-                // Camino 1: la imagen está ligada a la combinación en ProductImage.combinationId
-                const comboLinkedImage = productImages.find(
-                    (img: any) => img.combinationId === item.combinationId
-                );
-
-                // Camino 2: la fila de la combinación guarda la referencia (imageId o image)
-                const imageRef: string | undefined =
-                    (combination as any)?.imageId ?? (combination as any)?.image ?? undefined;
-
-                if (comboLinkedImage) {
-                    variantImageUrl = comboLinkedImage.image;
-                } else if (imageRef) {
-                    const linkedImage = productImages.find(img => img.id === imageRef);
-                    variantImageUrl = linkedImage?.image
-                        ?? (imageRef.startsWith('http') ? imageRef : undefined);
-                }
-            }
+            // Foto propia de lo que eligió, si la tiene.
+            const variantImageUrl = elegida
+                ? productImages.find((img: any) =>
+                    (elegida.kind === 'combination' ? img.combinationId : img.variantId) === elegida.id
+                  )?.image
+                : undefined;
 
             // Prefijo del sitio: si PUBLIC_URL no está definida en el entorno,
             // usar '' para que la ruta quede como /images/products/... (mismo dominio)
@@ -138,47 +109,11 @@ export const loadProductsFromCart = defineAction({
                     : `${publicUrl}/images/products/${variantImageUrl}`)
                 : undefined;
 
-            // ✅ CALCULAR PRECIOS
-            let finalPrice = basePrice;
-            let variantPrice: number | undefined = undefined;
-            let variantStock = baseStock;
-            let variantSku = item.variantSku;
-            let variantCombination = item.variantName;
-
-            // PRIORIDAD 1: Si tiene combinationId, buscar en la BD
-            if (item.combinationId) {
-                const combination = variantCombinations.find(c => c.id === item.combinationId);
-                
-                if (combination) {
-                    finalPrice = combination.price;
-                    variantPrice = combination.price;
-                    variantStock = combination.stock;
-                    
-                    if (combination.sku) {
-                        variantSku = combination.sku;
-                    }
-                    
-                    if (combination.combinationName) {
-                        variantCombination = combination.combinationName;
-                    }
-                    
-                } 
-                // Fallback: Si la combinación no se encuentra pero tenemos variantPrice en cookies
-                else if (item.variantPrice !== undefined) {
-                    variantPrice = item.variantPrice;
-                    finalPrice = item.variantPrice;
-                }
-            } 
-            // PRIORIDAD 2: Si tiene variantPrice directo en cookies (sin combinationId)
-            else if (item.variantPrice !== undefined) {
-                variantPrice = item.variantPrice;
-                finalPrice = item.variantPrice;
-            }
-            // PRIORIDAD 3: Si tiene ajuste de precio de variante simple
-            else if (item.variantPriceAdjustment !== undefined) {
-                finalPrice = basePrice + item.variantPriceAdjustment;
-                variantPrice = finalPrice;
-            }
+            const variantPrice = elegida?.unitPrice;
+            const variantStock = elegida ? elegida.stock : yaNoExiste ? 0 : baseStock;
+            const variantSku = elegida?.sku ?? undefined;
+            const variantCombination = elegida?.label
+                ?? (yaNoExiste ? `${item.variantName ?? 'Opción'} (ya no disponible)` : item.variantName);
 
             // Costo extra por personalización (número de piezas/dijes), igual
             // que lo cobra el servidor en el checkout. Si el valor no es válido

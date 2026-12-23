@@ -139,13 +139,15 @@ interface AvisoArgs {
   siteUrl?: string;
   /** true = venta de mostrador: no se manda nada. */
   esMostrador?: boolean;
+  /** Lo que la tienda tiene que revisar. Va solo en su correo, no en el del cliente. */
+  avisos?: string[];
 }
 
 /**
  * Confirmación al cliente + aviso de venta nueva al negocio.
  * Se llama UNA vez, en la transición a pagado.
  */
-export async function notificarCompra({ orderId, siteUrl, esMostrador }: AvisoArgs): Promise<void> {
+export async function notificarCompra({ orderId, siteUrl, esMostrador, avisos }: AvisoArgs): Promise<void> {
   if (esMostrador) return;
   try {
     const datos = await buildOrderEmailData(orderId, siteUrl);
@@ -154,7 +156,7 @@ export async function notificarCompra({ orderId, siteUrl, esMostrador }: AvisoAr
       return;
     }
     const { sendPurchaseEmails } = await import('@/utils/email');
-    await conTope(sendPurchaseEmails(datos), `Correos de la compra ${datos.orderNumber}`);
+    await conTope(sendPurchaseEmails({ ...datos, avisos }), `Correos de la compra ${datos.orderNumber}`);
   } catch (e) {
     console.error('❌ Fallaron los correos de la compra (la venta sigue bien):', orderId, e);
   }

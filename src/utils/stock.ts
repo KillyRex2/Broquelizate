@@ -15,12 +15,16 @@
 //             está desfasado y hay que ajustarlo.
 // ============================================================
 
-import { db, eq, inArray, sql, Product, ProductVariantCombination } from 'astro:db';
+import { db, eq, inArray, sql, Product, ProductVariant, ProductVariantCombination } from 'astro:db';
+import { loadVariantCatalog, resolveVariant } from './variant-selection';
 
 export interface StockItem {
   productId: string;
   quantity: number;
+  /** Producto con dos grupos o más: id de ProductVariantCombination. */
   combinationId?: string | null;
+  /** Producto con un solo grupo: id de ProductVariant. */
+  variantId?: string | null;
 }
 
 export class InsufficientStockError extends Error {
@@ -39,44 +43,33 @@ export async function assertAvailable(items: StockItem[]): Promise<void> {
   if (items.length === 0) return;
 
   const productIds = [...new Set(items.map(i => i.productId))];
-  const comboIds = [...new Set(items.map(i => i.combinationId).filter(Boolean))] as string[];
-
-  const [products, combos] = await Promise.all([
+  const [products, catalog] = await Promise.all([
     db
-      .select({ id: Product.id, name: Product.name, stock: Product.stock, hasVariants: Product.hasVariants })
+      .select({ id: Product.id, name: Product.name, stock: Product.stock })
       .from(Product)
       .where(inArray(Product.id, productIds)),
-    comboIds.length
-      ? db
-          .select({
-            id: ProductVariantCombination.id,
-            stock: ProductVariantCombination.stock,
-            name: ProductVariantCombination.combinationName,
-          })
-          .from(ProductVariantCombination)
-          .where(inArray(ProductVariantCombination.id, comboIds))
-      : Promise.resolve([] as any[]),
+    loadVariantCatalog(productIds),
   ]);
-
   const productById = new Map(products.map(p => [p.id, p]));
-  const comboById = new Map(combos.map((c: any) => [c.id, c]));
 
   // Varias líneas pueden apuntar al mismo producto: se suman
   // antes de comparar, o dos líneas de 3 pasarían con stock 4.
-  const needed = new Map<string, { key: string; name: string; qty: number; available: number }>();
+  const needed = new Map<string, { name: string; qty: number; available: number }>();
 
   for (const item of items) {
     const product = productById.get(item.productId);
     if (!product) throw new Error(`Producto no encontrado: ${item.productId}`);
 
-    const combo = item.combinationId ? comboById.get(item.combinationId) : null;
-    const key = combo ? `c:${combo.id}` : `p:${product.id}`;
-    const name = combo ? `${product.name} (${combo.name})` : product.name;
-    const available = combo ? combo.stock : product.stock;
+    const elegida = resolveVariant(item, 0, catalog);
+    const key = elegida ? `${elegida.kind}:${elegida.id}` : `product:${product.id}`;
 
     const acc = needed.get(key);
     if (acc) acc.qty += item.quantity;
-    else needed.set(key, { key, name, qty: item.quantity, available });
+    else needed.set(key, {
+      name: elegida ? `${product.name} (${elegida.label})` : product.name,
+      qty: item.quantity,
+      available: elegida ? elegida.stock : product.stock,
+    });
   }
 
   const faltantes = [...needed.values()]
@@ -86,61 +79,93 @@ export async function assertAvailable(items: StockItem[]): Promise<void> {
   if (faltantes.length > 0) throw new InsufficientStockError(faltantes);
 }
 
-/**
- * Descuenta inventario.
- *
- * allowNegative:
- *   false (online) → se detiene si algo no alcanza
- *   true  (POS)    → descuenta igual y el stock puede quedar negativo
- */
-export async function decrementStock(
-  items: StockItem[],
-  { allowNegative = false }: { allowNegative?: boolean } = {}
-): Promise<void> {
-  if (items.length === 0) return;
+// ============================================================
+// Mover inventario
+// ============================================================
 
-  if (!allowNegative) {
-    await assertAvailable(items);
-  }
-
-  await Promise.all(
-    items.map(async item => {
-      const qty = item.quantity;
-
-      await db
-        .update(Product)
-        .set({ stock: sql`${Product.stock} - ${qty}` } as any)
-        .where(eq(Product.id, item.productId));
-
-      if (item.combinationId) {
-        await db
-          .update(ProductVariantCombination)
-          .set({ stock: sql`${ProductVariantCombination.stock} - ${qty}` } as any)
-          .where(eq(ProductVariantCombination.id, item.combinationId));
-      }
-    })
-  );
+/** Dónde vive la existencia de un renglón, y cuánto se mueve. */
+interface Movimiento {
+  tabla: 'combination' | 'variant' | 'product';
+  id: string;
+  productId: string;
+  delta: number;
 }
 
-/** Devuelve inventario (cancelaciones, devoluciones) */
-export async function incrementStock(items: StockItem[]): Promise<void> {
-  if (items.length === 0) return;
+/** Una existencia que quedó por debajo de cero. */
+export interface StockNegativo {
+  producto: string;
+  detalle: string | null;
+  stock: number;
+}
 
-  await Promise.all(
-    items.map(async item => {
-      await db
+/**
+ * Aplica los movimientos y vuelve a cuadrar cada producto con la suma de sus
+ * hijos. Todo en un solo batch, que además es una transacción: o se mueve
+ * completo o no se mueve nada.
+ *
+ * Devuelve lo que quedó en negativo, para poder avisar.
+ */
+async function moverStock(movimientos: Movimiento[]): Promise<StockNegativo[]> {
+  if (movimientos.length === 0) return [];
+
+  const ops: any[] = [];
+  const porCombinacion = new Set<string>();
+  const porVariante = new Set<string>();
+
+  for (const m of movimientos) {
+    const tabla: any = m.tabla === 'combination' ? ProductVariantCombination
+      : m.tabla === 'variant' ? ProductVariant
+      : Product;
+    ops.push(db.update(tabla).set({ stock: sql`${tabla.stock} + ${m.delta}` } as any).where(eq(tabla.id, m.id)));
+    if (m.tabla === 'combination') porCombinacion.add(m.productId);
+    if (m.tabla === 'variant') porVariante.add(m.productId);
+  }
+
+  // Cuadrar el padre con sus hijos. Va al final a propósito: el batch se
+  // ejecuta en orden, así que estas sumas ya leen el stock corregido.
+  const cuadrar = (tabla: any, productId: string) =>
+    ops.push(
+      db
         .update(Product)
-        .set({ stock: sql`${Product.stock} + ${item.quantity}` } as any)
-        .where(eq(Product.id, item.productId));
+        .set({ stock: sql`(SELECT COALESCE(SUM(${tabla.stock}), 0) FROM ${tabla} WHERE ${tabla.productId} = ${productId})` } as any)
+        .where(eq(Product.id, productId)),
+    );
+  for (const id of porCombinacion) cuadrar(ProductVariantCombination, id);
+  for (const id of porVariante) if (!porCombinacion.has(id)) cuadrar(ProductVariant, id);
 
-      if (item.combinationId) {
-        await db
-          .update(ProductVariantCombination)
-          .set({ stock: sql`${ProductVariantCombination.stock} + ${item.quantity}` } as any)
-          .where(eq(ProductVariantCombination.id, item.combinationId));
-      }
-    })
-  );
+  await db.batch(ops as any);
+
+  // Lo de arriba ya quedó hecho. Si falla la lectura del aviso no se lanza:
+  // quien llama entendería que el inventario no se movió.
+  try {
+    return await buscarNegativos(movimientos);
+  } catch (e) {
+    console.error('⚠️ Inventario movido, pero no se pudo revisar si quedó en negativo:', e);
+    return [];
+  }
+}
+
+/** De lo que se acaba de mover, qué quedó por debajo de cero. */
+async function buscarNegativos(movimientos: Movimiento[]): Promise<StockNegativo[]> {
+  const ids = (t: Movimiento['tabla']) => [...new Set(movimientos.filter(m => m.tabla === t).map(m => m.id))];
+  const [catalogo, productos] = await Promise.all([
+    loadVariantCatalog(movimientos.filter(m => m.tabla !== 'product').map(m => m.productId)),
+    db
+      .select({ id: Product.id, name: Product.name, stock: Product.stock })
+      .from(Product)
+      .where(inArray(Product.id, [...new Set(movimientos.map(m => m.productId))])),
+  ]);
+  const nombre = new Map(productos.map(p => [p.id, p.name]));
+  const combos = ids('combination'), variantes = ids('variant'), simples = ids('product');
+
+  return [
+    ...catalogo.combinations.filter(c => combos.includes(c.id))
+      .map(c => ({ producto: nombre.get(c.productId) ?? '', detalle: c.combinationName, stock: c.stock })),
+    ...catalogo.variants.filter(v => variantes.includes(v.id))
+      .map(v => ({ producto: nombre.get(v.productId) ?? '', detalle: `${v.variantName}: ${v.variantValue}`, stock: v.stock })),
+    ...productos.filter(p => simples.includes(p.id))
+      .map(p => ({ producto: p.name, detalle: null, stock: p.stock })),
+  ].filter(x => x.stock < 0);
 }
 
 /** Productos con inventario negativo — para un aviso en el panel */
@@ -172,6 +197,8 @@ export interface ResultadoStockPedido {
   aplicados: number;
   /** Los que no, con el motivo, para poder decírselo al admin. */
   sinResolver: RenglonSinResolver[];
+  /** Existencias que quedaron por debajo de cero. */
+  negativos: StockNegativo[];
 }
 
 /**
@@ -202,7 +229,7 @@ export async function aplicarStockDePedido(
   orderId: string,
   signo: 1 | -1
 ): Promise<ResultadoStockPedido> {
-  const { order_items, ProductVariant } = await import('astro:db');
+  const { order_items } = await import('astro:db');
 
   const items = await db
     .select({
@@ -215,7 +242,7 @@ export async function aplicarStockDePedido(
     .from(order_items)
     .where(eq(order_items.orderId, orderId));
 
-  if (items.length === 0) return { aplicados: 0, sinResolver: [] };
+  if (items.length === 0) return { aplicados: 0, sinResolver: [], negativos: [] };
 
   const productIds = Array.from(new Set(items.map(i => i.productId).filter(Boolean)));
 
@@ -249,10 +276,8 @@ export async function aplicarStockDePedido(
 
   const norm = (s: string) => s.trim().toLowerCase();
 
-  const ops: any[] = [];
+  const movimientos: Movimiento[] = [];
   const sinResolver: RenglonSinResolver[] = [];
-  const cuadrarPorCombo = new Set<string>();
-  const cuadrarPorVariante = new Set<string>();
 
   for (const it of items) {
     const cantidad = Number(it.quantity) || 0;
@@ -261,13 +286,8 @@ export async function aplicarStockDePedido(
 
     // 1. Combinación: es el único caso que el pedido identifica sin ambigüedad.
     if (it.variantCombinationId && comboPorId.has(it.variantCombinationId)) {
-      ops.push(
-        db
-          .update(ProductVariantCombination)
-          .set({ stock: sql`${ProductVariantCombination.stock} + ${delta}` } as any)
-          .where(eq(ProductVariantCombination.id, it.variantCombinationId)),
-      );
-      cuadrarPorCombo.add(it.variantCombinationId ? comboPorId.get(it.variantCombinationId)!.productId : it.productId);
+      const { id, productId } = comboPorId.get(it.variantCombinationId)!;
+      movimientos.push({ tabla: 'combination', id, productId, delta });
       continue;
     }
 
@@ -285,13 +305,7 @@ export async function aplicarStockDePedido(
       );
 
       if (candidatas.length === 1) {
-        ops.push(
-          db
-            .update(ProductVariant)
-            .set({ stock: sql`${ProductVariant.stock} + ${delta}` } as any)
-            .where(eq(ProductVariant.id, candidatas[0].id)),
-        );
-        cuadrarPorVariante.add(it.productId);
+        movimientos.push({ tabla: 'variant', id: candidatas[0].id, productId: it.productId, delta });
         continue;
       }
 
@@ -318,39 +332,34 @@ export async function aplicarStockDePedido(
     }
 
     // 4. Producto simple: su inventario sí vive en Product.stock.
-    ops.push(
-      db
-        .update(Product)
-        .set({ stock: sql`${Product.stock} + ${delta}` } as any)
-        .where(eq(Product.id, it.productId)),
-    );
+    movimientos.push({ tabla: 'product', id: it.productId, productId: it.productId, delta });
   }
 
-  // Cuadrar el padre con sus hijos. Va al final a propósito: el batch se
-  // ejecuta en orden, así que estas sumas ya leen el stock corregido.
-  for (const productId of cuadrarPorCombo) {
-    ops.push(
-      db
-        .update(Product)
-        .set({
-          stock: sql`(SELECT COALESCE(SUM(${ProductVariantCombination.stock}), 0) FROM ${ProductVariantCombination} WHERE ${ProductVariantCombination.productId} = ${productId})`,
-        } as any)
-        .where(eq(Product.id, productId)),
-    );
-  }
-  for (const productId of cuadrarPorVariante) {
-    if (cuadrarPorCombo.has(productId)) continue;
-    ops.push(
-      db
-        .update(Product)
-        .set({
-          stock: sql`(SELECT COALESCE(SUM(${ProductVariant.stock}), 0) FROM ${ProductVariant} WHERE ${ProductVariant.productId} = ${productId})`,
-        } as any)
-        .where(eq(Product.id, productId)),
-    );
-  }
+  const negativos = await moverStock(movimientos);
 
-  if (ops.length > 0) await db.batch(ops as any);
+  return { aplicados: movimientos.length, sinResolver, negativos };
+}
 
-  return { aplicados: ops.length, sinResolver };
+/**
+ * Descuenta el inventario de un pedido que YA se pagó. Nunca lanza.
+ *
+ * El dinero ya entró, así que la falta de piezas no detiene nada: se descuenta,
+ * la existencia queda en negativo y se devuelve, en palabras, lo que la tienda
+ * tiene que revisar. Eso va en el correo de venta nueva.
+ */
+export async function descontarPedidoPagado(orderId: string): Promise<string[]> {
+  try {
+    const { negativos, sinResolver } = await aplicarStockDePedido(orderId, -1);
+    return [
+      ...negativos.map(n =>
+        `${n.producto}${n.detalle ? ` (${n.detalle})` : ''}: se vendió sin existencias. Faltan ${Math.abs(n.stock)}.`
+      ),
+      ...sinResolver.map(r =>
+        `${r.producto}${r.detalle ? ` (${r.detalle})` : ''}: no se descontaron ${r.cantidad}, porque ${r.motivo}. Ajústalo a mano.`
+      ),
+    ];
+  } catch (e) {
+    console.error('⚠️ Pedido pagado, pero no se pudo descontar su inventario:', orderId, e);
+    return ['No se pudo descontar el inventario de este pedido. Ajústalo a mano.'];
+  }
 }

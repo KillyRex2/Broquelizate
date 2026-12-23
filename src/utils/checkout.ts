@@ -167,7 +167,7 @@ export interface CheckoutInput {
   deliveryMethod?: unknown;
   shipping?: ShippingSelection | null;
   destinationPostalCode?: string | null;
-  /** Verificar existencias (antes de cobrar). */
+  /** Antes de cobrar: verifica existencias y que la variante elegida exista. */
   checkStock?: boolean;
 }
 
@@ -192,7 +192,7 @@ export async function priceCheckout(input: CheckoutInput): Promise<CheckoutQuote
 
   let items: PricedItem[];
   try {
-    items = await priceItems(input.products);
+    items = await priceItems(input.products, { exigirVariante: input.checkStock });
   } catch (e) {
     throw new CheckoutError(e instanceof Error ? e.message : 'Productos inválidos');
   }
@@ -204,6 +204,7 @@ export async function priceCheckout(input: CheckoutInput): Promise<CheckoutQuote
         productId: i.productId,
         quantity: i.quantity,
         combinationId: i.combinationId ?? null,
+        variantId: i.variantId ?? null,
       })));
     } catch (e) {
       throw new CheckoutError(e instanceof Error ? e.message : 'Sin existencias suficientes', 409);

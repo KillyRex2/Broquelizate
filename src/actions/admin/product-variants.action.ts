@@ -311,7 +311,17 @@ export const createBatchVariants = defineAction({
         ? [db.insert(ProductVariant).values(variantInserts as any)] 
         : [])
     ]);
-    
+
+    // Con dos grupos o más, lo que se vende son las combinaciones. Quedaba a que
+    // alguien se acordara de pulsar "Generar": mientras tanto el producto se
+    // vendía con el precio y la existencia del producto base.
+    // Si falla, las variantes ya quedaron creadas y el botón sigue ahí.
+    try {
+      await syncProductCombinations(productId);
+    } catch (e) {
+      console.error('⚠️ Variantes creadas, pero no se generaron sus combinaciones:', productId, e);
+    }
+
     return { success: true, message: 'Variantes creadas correctamente' };
   }
 });

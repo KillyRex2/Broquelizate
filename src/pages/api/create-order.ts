@@ -200,20 +200,13 @@ async function handleOnlineOrder(data: any, session: any, siteUrl: string) {
 
   // Stock: ya está pagado, así que se descuenta aunque quede en negativo
   // (el negativo es la señal para revisar inventario, no para perder la venta).
-  try {
-    const { decrementStock } = await import('@/utils/stock');
-    await decrementStock(
-      checkout.items.map(i => ({ productId: i.productId, quantity: i.quantity, combinationId: i.combinationId ?? null })),
-      { allowNegative: true }
-    );
-  } catch (e) {
-    console.error('⚠️ Pedido creado pero no se pudo descontar stock:', orderNumber, e);
-  }
+  const { descontarPedidoPagado } = await import('@/utils/stock');
+  const avisos = await descontarPedidoPagado(orderId);
 
   // Confirmación al cliente y aviso de venta a la tienda. Va solo en esta
   // ruta: handlePosOrder es mostrador y no manda correos.
   const { notificarCompra } = await import('@/utils/order-emails');
-  await notificarCompra({ orderId, siteUrl });
+  await notificarCompra({ orderId, siteUrl, avisos });
 
   return json({
     id: orderId,

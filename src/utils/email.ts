@@ -88,7 +88,7 @@ export async function sendOrderConfirmation(order: OrderEmailData): Promise<bool
 export async function sendAdminNewOrder(order: OrderEmailData): Promise<boolean> {
   return send({
     to: ADMIN_EMAIL,
-    subject: `🛍️ Venta nueva #${order.orderNumber} · ${order.total.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}`,
+    subject: `${order.avisos?.length ? '⚠️ Venta por revisar' : '🛍️ Venta nueva'} #${order.orderNumber} · ${order.total.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}`,
     html: adminNewOrderEmail(order),
     replyTo: order.customerEmail || undefined,
   });
