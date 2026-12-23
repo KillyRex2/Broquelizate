@@ -1,7 +1,8 @@
 ---
 // src/components/admin/TopProducts.astro
 import { db, order_items, Product, orders, ProductImage } from 'astro:db';
-import { sql, eq, desc } from 'drizzle-orm';
+import { sql, eq, desc, notInArray } from 'drizzle-orm';
+import { NO_ES_VENTA } from '@/utils/order-status';
 import { optimizeImage, IMG_WIDTH } from '@/utils/images';
 
 const topProductsData = await db.select({
@@ -14,6 +15,7 @@ const topProductsData = await db.select({
 .from(order_items)
 .innerJoin(Product, eq(order_items.productId, Product.id))
 .innerJoin(orders, eq(order_items.orderId, orders.id))
+.where(notInArray(orders.status, NO_ES_VENTA))
 .groupBy(Product.id, Product.name, Product.category, Product.price)
 .orderBy(desc(sql`total_sold`))
 .limit(5);

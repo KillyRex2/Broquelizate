@@ -4,6 +4,7 @@ import MainLayout from '@/layouts/MainLayout.astro';
 import { db, orders } from 'astro:db';
 import { eq } from 'drizzle-orm';
 import { formatDate } from '@/utils/datetime';
+import { esVenta } from '@/utils/order-status';
 
 // El middleware ya verificó la autenticación y trae los datos completos
 const { user } = Astro.locals;
@@ -36,9 +37,10 @@ try {
     .all();
   
   stats.totalOrders = ordersData.length;
-  stats.totalSpent = ordersData.reduce((acc, order) => acc + (order.total || 0), 0);
+  // Lo cancelado o sin pagar no es dinero gastado.
+  stats.totalSpent = ordersData.filter(o => esVenta(o.status)).reduce((acc, order) => acc + (order.total || 0), 0);
   stats.pendingOrders = ordersData.filter(o => 
-    o.status === 'pending' || o.status === 'processing'
+    ['paid', 'pending', 'processing'].includes(o.status)
   ).length;
   stats.deliveredOrders = ordersData.filter(o => 
     o.status === 'delivered' || o.status === 'completed'
