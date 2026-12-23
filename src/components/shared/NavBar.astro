@@ -138,7 +138,7 @@ const navLinks = [
         </div>
 
         {!isLoggedIn ? (
-          <a href="/login" class="login-btn">
+          <a href="/login" class="login-btn" aria-label="Ingresar">
             <svg width="17" height="17" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
             </svg>
@@ -539,7 +539,9 @@ const navLinks = [
 
   .search-btn:hover { color: #eab308; }
 
-  .cart-wrapper { display: flex; align-items: center; }
+  /* El ícono pinta con currentColor. El color va aquí y no se hereda del
+     layout: en el del inicio el texto es negro y el carrito desaparecía. */
+  .cart-wrapper { display: flex; align-items: center; color: #fff; }
 
   .login-btn {
     display: flex;
