@@ -1,56 +1,46 @@
-// src/actions/index.ts
-import { defineAction } from 'astro:actions';
+// src/actions/newsletter/newsletter.action.ts
+//
+// Suscripción al boletín, en dos pasos: pedirla y confirmarla desde el correo.
+//
+// Antes no se guardaba a nadie. El formulario del pie decía "¡Suscrito!" sin
+// mandar nada, y el de la portada usaba el remitente de pruebas de Resend, que
+// solo entrega a la dueña de la cuenta: fallaba y contestaba que todo salió bien.
+//
+// Quienes confirman quedan en Contactos de Resend. Desde ahí la tienda manda sus
+// correos (Broadcasts), que ya llevan el enlace para darse de baja.
+import { defineAction, ActionError } from 'astro:actions';
 import { z } from 'astro:schema';
-import { Resend } from 'resend';
+import { correoNoEnviado, correoValido, demasiadosCorreos, sitio } from '../auth/_correo';
+import { avisarSuscripcion, guardarEnBoletin, sendConfirmarBoletin } from '@/utils/email';
+import { abrir, sellar } from '@/utils/enlaces';
+import { ipDe, puedePedirCorreo } from '@/utils/login-throttle';
+
+const UNA_SEMANA = 7 * 24 * 60;
 
 export const subscribeToNewsletter = defineAction({
   accept: 'form',
-  input: z.object({
-    email: z.string().email({ message: "Por favor, ingresa una dirección de correo válida." })
-  }),
-  handler: async ({ email }) => {
-    if (!import.meta.env.RESEND_API_KEY) {
-      console.error("La variable de entorno RESEND_API_KEY no está configurada.");
-      throw new Error("No se pudo procesar la suscripción en este momento.");
+  input: z.object({ email: correoValido }),
+  handler: async ({ email }, context) => {
+    if (!(await puedePedirCorreo(email, ipDe(context.request)))) throw demasiadosCorreos();
+    // Sin confirmar, cualquiera podría suscribir a otra persona.
+    const token = sellar('boletin', { email }, UNA_SEMANA);
+    if (!(await sendConfirmarBoletin(email, `${sitio(context.url)}/confirmar-suscripcion?token=${token}`))) throw correoNoEnviado();
+    return { success: true };
+  },
+});
+
+export const confirmNewsletter = defineAction({
+  accept: 'form',
+  input: z.object({ token: z.string() }),
+  handler: async ({ token }) => {
+    const email = abrir('boletin', token)?.email;
+    if (!email) {
+      throw new ActionError({ code: 'BAD_REQUEST', message: 'Este enlace ya venció. Suscríbete otra vez y te mandamos uno nuevo.' });
     }
-
-    const resend = new Resend(import.meta.env.RESEND_API_KEY);
-
-    try {
-      // --- CORREO 1: Notificación para el administrador ---
-      await resend.emails.send({
-        // ✅ CORRECCIÓN: Se usa la dirección de remitente permitida por Resend para pruebas.
-        from: 'Notificaciones Broquelizate <onboarding@resend.dev>',
-        to: ['broquelizate@gmail.com'], // Tu correo para recibir notificaciones
-        subject: '¡Nueva suscripción al Newsletter! 🎉',
-        html: `<p>El correo <strong>${email}</strong> se ha suscrito al newsletter.</p>`,
-      });
-
-      // --- CORREO 2: Correo de bienvenida para el nuevo suscriptor ---
-      await resend.emails.send({
-        // ✅ CORRECCIÓN: Se usa la misma dirección de remitente permitida.
-        from: 'Broquelizate La Laguna <onboarding@resend.dev>',
-        to: [email], // Se envía al email que el usuario ingresó.
-        subject: '¡Bienvenido/a a Broquelizate La Laguna!',
-        html: `
-          <div style="font-family: Arial, sans-serif; padding: 20px; text-align: center; border: 1px solid #eee; border-radius: 8px;">
-            <h1 style="color: #c2a24d;">¡Gracias por suscribirte!</h1>
-            <p>Estamos felices de tenerte en nuestro círculo exclusivo.</p>
-            <p>Pronto recibirás noticias sobre nuevas colecciones, ofertas y más.</p>
-            <br>
-            <p style="font-size: 12px; color: #888;">Si no te suscribiste, puedes ignorar este correo.</p>
-          </div>
-        `,
-      });
-
-      return { success: true };
-
-    } catch (err) {
-      console.error("Error en la acción subscribeToNewsletter:", err);
-      if (err instanceof Error && err.message.includes('validation error')) {
-          throw new Error("La dirección de correo no es válida.");
-      }
-      throw new Error("Ocurrió un error inesperado al procesar tu suscripción.");
-    }
+    // Si no se pudo guardar, el aviso a la tienda lo dice: nadie se pierde.
+    const guardada = await guardarEnBoletin(email);
+    const avisada = await avisarSuscripcion(email, guardada);
+    if (!guardada && !avisada) throw correoNoEnviado();
+    return { success: true };
   },
 });

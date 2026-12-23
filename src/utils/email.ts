@@ -184,3 +184,51 @@ export const sendCambiarPassword = (to: string, url: string) =>
     url,
     nota: 'El enlace vence en una hora y sirve una sola vez. Si no lo pediste, ignora este correo: tu contraseña no cambia.',
   });
+
+// ── Boletín ──────────────────────────────────────────────────
+
+export const sendConfirmarBoletin = (to: string, url: string) =>
+  sendAccountEmail(to, 'Confirma tu suscripción · Broquelizate', {
+    titulo: 'Confirma tu suscripción',
+    texto: ['Con un clic empiezas a recibir ofertas, colecciones nuevas y consejos para cuidar tus piezas.'],
+    boton: 'Suscribirme',
+    url,
+    nota: 'Si no fuiste tú, ignora este correo y no te escribiremos.',
+  });
+
+/**
+ * Agrega el correo a Contactos de Resend. Si ya estaba, lo reactiva.
+ *
+ * Necesita una llave con acceso completo: las de "solo envío" mandan correos pero
+ * no guardan contactos. Nunca lanza.
+ */
+export async function guardarEnBoletin(email: string): Promise<boolean> {
+  if (!resend) return false;
+  try {
+    const { error } = await resend.contacts.create({ email, unsubscribed: false });
+    if (!error) return true;
+    const reactivado = await resend.contacts.update({ email, unsubscribed: false });
+    if (!reactivado.error) return true;
+    console.error('❌ Resend no guardó el contacto:', error);
+  } catch (e) {
+    console.error('❌ Error guardando el contacto:', e);
+  }
+  return false;
+}
+
+/** Aviso a la tienda de que alguien confirmó su suscripción. */
+export const avisarSuscripcion = (email: string, guardada: boolean) =>
+  send({
+    to: ADMIN_EMAIL,
+    subject: guardada ? `Nueva suscripción: ${email}` : `⚠️ Agrega esta suscripción a mano: ${email}`,
+    html: accountEmail({
+      titulo: guardada ? 'Nueva suscripción al boletín' : 'Falta agregar una suscripción',
+      texto: guardada
+        ? [`${email} confirmó su suscripción y ya está en tus Contactos de Resend.`]
+        : [`${email} confirmó su suscripción, pero no se pudo guardar en Resend. Agrégala a mano en Contactos.`,
+           'Si pasa siempre, la llave RESEND_API_KEY es de solo envío: cámbiala por una de acceso completo.'],
+      boton: 'Abrir Contactos',
+      url: 'https://resend.com/contacts',
+      nota: 'Desde Broadcasts, en Resend, puedes escribirles a todos a la vez.',
+    }),
+  });

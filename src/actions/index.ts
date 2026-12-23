@@ -12,7 +12,7 @@ import { deleteProduct } from "./admin/create-update-product.action";
 import { getClientById, updateClient, getAllClients, updateClientBalance } from './admin/update-client.action'
 import { getAllProductsWithImages } from "./admin/get-all-products.action";
 import { capturePaypalOrder, createPaypalOrder } from "./admin/paypal";
-import { subscribeToNewsletter } from "./newsletter/newsletter.action";
+import { confirmNewsletter, subscribeToNewsletter } from "./newsletter/newsletter.action";
 import { sendContactForm } from "./contact/contact.action";
 import { createBatchVariants, generateVariantCombinations, updateCombinationStock, getGroupedProductVariants, deleteVariant, deleteVariantGroup, updateVariant, getVariantCombination, updateVariantGroup, uploadCombinationImage, deleteCombinationImage } from "./admin/product-variants.action";
 import {createShippingLabel, trackShipment, getUserShipments, getShippingRates, updateOrderStatus, updateOrderShippingAddress, updateShippingAddress, getUserProfile, updateUserProfile, getUserProfileByEmail} from './envia/envia.action';
@@ -82,6 +82,7 @@ export const server = {
 
     // Newsletter
     subscribeToNewsletter,
+    confirmNewsletter,
 
     // Contacto
     sendContactForm,

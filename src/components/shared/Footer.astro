@@ -137,7 +137,7 @@ const confianza = trustItems();
         <div class="newsletter-mini">
           <p class="newsletter-text">Suscríbete para ofertas exclusivas</p>
           <form class="newsletter-form" id="footer-newsletter">
-            <input type="email" placeholder="tu@email.com" class="newsletter-input" required />
+            <input type="email" name="email" placeholder="tu@email.com" aria-label="Tu correo" autocomplete="email" class="newsletter-input" required />
             <button type="submit" class="newsletter-btn" aria-label="Suscribirse">
               <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
@@ -842,42 +842,6 @@ const confianza = trustItems();
 </style>
 
 <script>
-  document.addEventListener('astro:page-load', () => {
-    const form = document.getElementById('footer-newsletter') as HTMLFormElement;
-    
-    form?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const input = form.querySelector('input[type="email"]') as HTMLInputElement;
-      const email = input?.value.trim();
-      
-      if (!email) return;
-
-      // Import SweetAlert2 dynamically
-      const { default: Swal } = await import('sweetalert2');
-      
-      // Simulate subscription (replace with actual API call)
-      try {
-        await Swal.fire({
-          title: '¡Suscrito!',
-          html: `<p style="color: rgba(255,255,255,0.6);">Recibirás nuestras ofertas exclusivas en <strong>${email}</strong></p>`,
-          icon: 'success',
-          confirmButtonText: '¡Genial!',
-          confirmButtonColor: '#eab308',
-          background: '#111',
-          color: '#fff',
-        });
-        
-        input.value = '';
-      } catch (error) {
-        await Swal.fire({
-          title: 'Error',
-          text: 'No pudimos procesar tu suscripción. Intenta de nuevo.',
-          icon: 'error',
-          confirmButtonColor: '#eab308',
-          background: '#111',
-          color: '#fff',
-        });
-      }
-    });
-  });
+  import { conectarBoletin } from '@/utils/boletin-form';
+  document.addEventListener('astro:page-load', () => conectarBoletin(document.querySelector('#footer-newsletter')));
 </script>
