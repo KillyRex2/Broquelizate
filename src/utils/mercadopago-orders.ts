@@ -15,11 +15,12 @@
 //     llegar los dos y no se duplica nada.
 // ============================================================
 
-import { db, eq, inArray, sql, Product, ProductVariant, ProductVariantCombination, orders, order_items } from 'astro:db';
+import { and, db, eq, inArray, Product, orders, order_items } from 'astro:db';
 import { normalizeAdHoc, adHocTotal, type PosAdHocItem } from './pos-adhoc';
 import type { DeliveryMethod } from '@/utils/store';
 import { parseCustomizationFields, getCustomizationExtra } from '@/utils/customization';
 import { dayKey } from '@/utils/datetime';
+import { loadVariantCatalog, requiresVariant, resolveVariant } from '@/utils/variant-selection';
 
 export interface IncomingItem {
   productId: string;
@@ -62,32 +63,26 @@ const toNum = (v: unknown, fallback = 0): number => {
 /**
  * Recalcula precios desde la base. NUNCA se confía en el precio
  * que manda el navegador: es lo primero que se manipula.
+ *
+ * `exigirVariante`: rechaza un producto con variantes si no se sabe cuál es. Va
+ * en la tienda ANTES de cobrar. No va en el mostrador, ni al registrar un pedido
+ * que ya se pagó: ahí rechazar sería quedarse con el dinero y sin el pedido.
  */
-export async function priceItems(items: IncomingItem[]): Promise<PricedItem[]> {
+export async function priceItems(
+  items: IncomingItem[],
+  { exigirVariante = false }: { exigirVariante?: boolean } = {}
+): Promise<PricedItem[]> {
   if (!Array.isArray(items) || items.length === 0) throw new Error('El carrito está vacío');
 
   const productIds = [...new Set(items.map(i => i.productId).filter(Boolean))];
   if (productIds.length === 0) throw new Error('Los productos del carrito no son válidos');
 
-  // El carrito manda combinationId (2+ grupos) o variantId (1 grupo). Se buscan
-  // ambos ids en las dos tablas, igual que /api/create-order.
-  const variantOrComboIds = [...new Set(
-    items.map(i => i.combinationId || i.variantId).filter(Boolean)
-  )] as string[];
-
-  const [products, combos, variants] = await Promise.all([
+  const [products, catalog] = await Promise.all([
     db.select().from(Product).where(inArray(Product.id, productIds)),
-    variantOrComboIds.length
-      ? db.select().from(ProductVariantCombination).where(inArray(ProductVariantCombination.id, variantOrComboIds))
-      : Promise.resolve([] as any[]),
-    variantOrComboIds.length
-      ? db.select().from(ProductVariant).where(inArray(ProductVariant.id, variantOrComboIds))
-      : Promise.resolve([] as any[]),
+    loadVariantCatalog(productIds),
   ]);
 
   const productById = new Map(products.map(p => [p.id, p]));
-  const comboById = new Map(combos.map((c: any) => [c.id, c]));
-  const variantById = new Map(variants.map((v: any) => [v.id, v]));
 
   return items.map(item => {
     const product = productById.get(item.productId);
@@ -96,14 +91,12 @@ export async function priceItems(items: IncomingItem[]): Promise<PricedItem[]> {
 
     const qty = Math.max(1, Math.floor(toNum(item.quantity, 1)));
 
-    // Con variantes el precio lo manda la combinación (precio absoluto) o la
-    // variante suelta (precio base + ajuste), no el producto.
-    const refId = item.combinationId || item.variantId || null;
-    const combo = refId ? comboById.get(refId) : null;
-    const variant = !combo && refId ? variantById.get(refId) : null;
-    const basePrice = combo
-      ? toNum(combo.price)
-      : toNum(product.price) + (variant ? toNum(variant.priceAdjustment) : 0);
+    // Con variantes el precio lo manda la elegida, no el producto.
+    const elegida = resolveVariant(item, toNum(product.price), catalog);
+    if (!elegida && exigirVariante && product.hasVariants && requiresVariant(product.id, catalog)) {
+      throw new Error(`"${product.name}": la opción que elegiste ya no está disponible. Quítalo del carrito y elígela de nuevo.`);
+    }
+    const basePrice = elegida ? elegida.unitPrice : toNum(product.price);
 
     // Personalización con costo (número de piezas/dijes). La configuración
     // y el precio por pieza salen de la base; del navegador solo se toma
@@ -124,7 +117,11 @@ export async function priceItems(items: IncomingItem[]): Promise<PricedItem[]> {
     return {
       ...item,
       // Solo las combinaciones van a order_items.variantCombinationId (tiene FK)
-      combinationId: combo ? combo.id : null,
+      combinationId: elegida?.kind === 'combination' ? elegida.id : null,
+      variantId: elegida?.kind === 'variant' ? elegida.id : null,
+      // El texto sale de la base, no del navegador. De una variante suelta es lo
+      // único que el pedido guarda, y con él se encuentra su existencia.
+      variantCombination: elegida ? elegida.label : item.variantCombination,
       quantity: qty,
       name: product.name,
       unitPrice,
@@ -236,73 +233,75 @@ export async function createPendingOrder(args: CreatePendingArgs) {
 }
 
 /**
- * Marca el pedido como pagado y descuenta stock. Idempotente:
- * si ya estaba pagado, no vuelve a tocar el inventario.
- * Puede llamarla el webhook y la página de retorno sin coordinarse.
+ * Marca el pedido como pagado, descuenta stock y avisa por correo.
+ *
+ * Pueden llamarla el webhook, la página de retorno y la revisión de pendientes,
+ * incluso a la vez, y Mercado Pago repite sus avisos durante días. Solo la
+ * PRIMERA hace el trabajo: el cambio a 'paid' lleva su condición en el mismo
+ * UPDATE, así que de dos llamadas simultáneas una lo consigue y la otra no.
+ *
+ * Antes se leía el estado y se escribía después, y solo se comparaba con 'paid'.
+ * Dos avisos a la vez descontaban doble. Y un aviso repetido sobre un pedido que
+ * ya estaba en preparación o enviado lo regresaba a 'paid', volvía a descontar
+ * su inventario y le mandaba otra confirmación a la clienta.
+ *
+ * Quien llama tiene que haber comprobado ANTES con Mercado Pago que el pago está
+ * aprobado y es de este pedido.
  */
 export async function confirmOrderByReference(externalReference: string, paymentId?: string | number) {
   const [order] = await db.select().from(orders).where(eq(orders.externalReference, externalReference));
   if (!order) return { ok: false, reason: 'not_found' as const };
 
-  // Ya confirmado por el otro camino: no hacer nada más.
-  if (order.status === 'paid') {
-    return { ok: true, alreadyPaid: true, orderId: order.id, orderNumber: order.orderNumber };
-  }
+  // 'rejected' también se puede pagar: es una tarjeta que no pasó, y en el mismo
+  // Mercado Pago la clienta puede intentar con otra. Antes ese segundo pago, ya
+  // cobrado, se trataba como el de un pedido cancelado: ni correo, ni stock, ni
+  // señal en el panel.
+  const confirmados = await db
+    .update(orders)
+    // El id de pago va en paymentId. Antes se guardaba en labelId, que es de la guía de Envia.
+    .set({ status: 'paid', paymentId: paymentId != null ? String(paymentId) : order.paymentId, updatedAt: new Date() } as any)
+    .where(and(eq(orders.id, order.id), inArray(orders.status, ['pending', 'rejected'])))
+    .returning({ id: orders.id });
 
-  // Cancelada: NO se confirma sola ni se descuenta stock.
-  //
-  // Antes aquí solo se miraba 'paid', así que un cobro que el cajero había
-  // cancelado se confirmaba igual al llegar el webhook y descontaba el
-  // inventario de una venta que nunca ocurrió. Ese era el bug reportado:
-  // "agrego productos, cancelo, y se descuentan de todas formas".
-  //
-  // Si de verdad llegó un pago, no se pierde: se guarda el paymentId como
-  // rastro y se registra en consola. Una orden cancelada CON paymentId es la
-  // señal de que hay que revisarla a mano, cobro en Mercado Pago incluido.
-  if (order.status === 'cancelled' || order.status === 'rejected') {
+  if (confirmados.length === 0) {
+    const [actual] = await db
+      .select({ status: orders.status, paymentId: orders.paymentId })
+      .from(orders)
+      .where(eq(orders.id, order.id));
+
+    if (actual?.status !== 'cancelled') {
+      return { ok: true, alreadyPaid: true, orderId: order.id, orderNumber: order.orderNumber };
+    }
+
+    // Cancelada: NO se confirma sola ni se descuenta stock.
+    //
+    // Antes un cobro que el cajero había cancelado se confirmaba igual al
+    // llegar el webhook y descontaba el inventario de una venta que nunca
+    // ocurrió. Ese era el bug reportado: "agrego productos, cancelo, y se
+    // descuentan de todas formas".
+    //
+    // Si de verdad llegó un pago, no se pierde: se guarda el paymentId como
+    // rastro y se registra en consola. Una orden cancelada CON paymentId es la
+    // señal de que hay que revisarla a mano, cobro en Mercado Pago incluido.
     console.error('⚠️ Llegó un pago para un pedido cancelado — revisar a mano', {
       externalReference,
       paymentId,
       orderNumber: order.orderNumber,
     });
-    if (paymentId != null && !order.paymentId) {
+    if (paymentId != null && !actual.paymentId) {
       await db.update(orders)
         .set({ paymentId: String(paymentId), updatedAt: new Date() } as any)
         .where(eq(orders.id, order.id));
     }
-    return {
-      ok: false,
-      reason: 'cancelled' as const,
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-    };
+    return { ok: false, reason: 'cancelled' as const, orderId: order.id, orderNumber: order.orderNumber };
   }
 
-  await db
-    .update(orders)
-    // El id de pago va en paymentId. Antes se guardaba en labelId, que es de la guía de Envia.
-    .set({ status: 'paid', paymentId: paymentId != null ? String(paymentId) : order.paymentId, updatedAt: new Date() } as any)
-    .where(eq(orders.id, order.id));
+  // De aquí en adelante el pedido está pagado y esto corre una sola vez, así que
+  // nada puede cortarlo a la mitad: antes, si faltaba una pieza, el descuento
+  // lanzaba un error y ni la clienta ni la tienda se enteraban de la venta.
+  const { descontarPedidoPagado } = await import('@/utils/stock');
+  const avisos = await descontarPedidoPagado(order.id);
 
-  // Stock: solo en la transición pending → paid
-  const items = await db.select().from(order_items).where(eq(order_items.orderId, order.id));
-
-  const { decrementStock } = await import('@/utils/stock');
-  await decrementStock(
-    items.map((it: any) => ({
-      productId: it.productId,
-      quantity: it.quantity,
-      combinationId: it.variantCombinationId ?? null,
-    })),
-    // El POS puede dejar el inventario negativo; la tienda online no.
-    { allowNegative: order.paymentMethod === 'mercadopago-pos' }
-  );
-
-  // Correos. Aquí abajo y no más arriba a propósito: este punto solo se
-  // alcanza en la transición pending → paid. Si el webhook y el regreso del
-  // navegador confirman los dos, el segundo sale por el early-return de
-  // 'paid' allá arriba y el cliente no recibe la confirmación duplicada.
-  //
   // El mostrador no manda nada: ahí el correo del pedido es el de la cuenta
   // admin, no el del comprador.
   const { notificarCompra } = await import('@/utils/order-emails');
@@ -310,6 +309,7 @@ export async function confirmOrderByReference(externalReference: string, payment
     orderId: order.id,
     siteUrl: import.meta.env.PUBLIC_SITE_URL,
     esMostrador: order.paymentMethod === 'mercadopago-pos',
+    avisos,
   });
 
   return { ok: true, alreadyPaid: false, orderId: order.id, orderNumber: order.orderNumber };
@@ -317,9 +317,12 @@ export async function confirmOrderByReference(externalReference: string, payment
 
 /** Para pagos rechazados o cancelados */
 export async function failOrderByReference(externalReference: string, status: 'rejected' | 'cancelled') {
-  const [order] = await db.select().from(orders).where(eq(orders.externalReference, externalReference));
-  if (!order || order.status === 'paid') return; // nunca degradar un pedido ya pagado
-  await db.update(orders).set({ status, updatedAt: new Date() } as any).where(eq(orders.id, order.id));
+  // Solo si sigue sin pagarse. Se comparaba nada más con 'paid', así que el aviso
+  // de un voucher vencido, que llega días después, cancelaba un pedido que la
+  // clienta ya había pagado con tarjeta y que estaba enviado.
+  await db.update(orders)
+    .set({ status, updatedAt: new Date() } as any)
+    .where(and(eq(orders.externalReference, externalReference), inArray(orders.status, ['pending', 'rejected'])));
 }
 
 /**

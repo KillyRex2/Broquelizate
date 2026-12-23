@@ -49,6 +49,8 @@ export interface OrderEmailData {
   /** 'pickup' no lleva guía: se prepara y se entrega en el mostrador. */
   deliveryMethod?: string | null;
   siteUrl?: string;
+  /** Solo para el aviso a la tienda: lo que hay que revisar de esta venta. */
+  avisos?: string[];
 }
 
 /**
@@ -303,7 +305,20 @@ export function adminNewOrderEmail(o: OrderEmailData): string {
             </p>
           </td>
         </tr>
-
+${o.avisos?.length ? `
+        <tr>
+          <td style="padding:20px 32px 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#fef2f2;border-left:4px solid #dc2626;border-radius:8px;">
+              <tr>
+                <td style="padding:14px 18px;color:#7f1d1d;font-size:13px;line-height:1.5;">
+                  <strong>Revisa el inventario antes de prepararlo</strong><br />
+                  ${o.avisos.map(esc).join('<br />')}
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+` : ''}
         <tr>
           <td style="padding:20px 32px 0;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f0fdf4;border-radius:12px;">

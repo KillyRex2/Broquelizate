@@ -80,7 +80,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     // ── 1. Precios reales, desde la base ──
-    const priced = await priceItems(body.products);
+    const priced = await priceItems(body.products, { exigirVariante: channel === 'online' });
 
     // Sin existencias no se crea el pedido ni se cobra.
     // En el POS no aplica: la pieza ya está en la mano del cliente.
@@ -90,6 +90,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         productId: p.productId,
         quantity: p.quantity,
         combinationId: p.combinationId ?? null,
+        variantId: p.variantId ?? null,
       })));
     }
 
