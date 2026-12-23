@@ -3,6 +3,7 @@ import { db, User } from 'astro:db';
 import { eq } from 'drizzle-orm';
 import type { APIRoute } from 'astro';
 import bcrypt from 'bcryptjs';
+import { errorDePassword } from '@/utils/password';
 
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
@@ -32,11 +33,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
       });
     }
 
-    // Validar longitud de nueva contraseña
-    if (newPassword.length < 8) {
+    // Las mismas reglas que al registrarse
+    const errorDeReglas = errorDePassword(String(newPassword));
+    if (errorDeReglas) {
       return new Response(JSON.stringify({
         success: false,
-        error: 'La nueva contraseña debe tener al menos 8 caracteres'
+        error: errorDeReglas
       }), {
         status: 400,
         headers: { 'Content-Type': 'application/json' }

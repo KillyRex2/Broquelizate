@@ -5,6 +5,7 @@ import Google from "@auth/core/providers/google";
 import Credentials from '@auth/core/providers/credentials';
 import bcrypt from 'bcryptjs';
 import { puedeIntentar, registrarFallo, limpiarIntentos, ipDe } from '@/utils/login-throttle';
+import { huella } from '@/utils/enlaces';
 import type { AdapterUser } from '@auth/core/adapters';
 export default defineConfig({
   providers: [
@@ -65,8 +66,10 @@ export default defineConfig({
             }
 
             await limpiarIntentos(cleanEmail, ip);
+            // La huella ata la sesión a esta contraseña: al cambiarla, se cierra
+            // en todos los dispositivos (lo revisa el middleware).
             const {password: _, ...rest } = user!;
-            return rest;
+            return { ...rest, huella: huella(user!.password) };
 
         }
     })

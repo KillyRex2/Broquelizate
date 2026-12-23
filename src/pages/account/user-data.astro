@@ -1,18 +1,15 @@
 ---
 // src/pages/accounts/user-data.astro
 import MainLayout from '@/layouts/MainLayout.astro';
-import { getSession } from 'auth-astro/server';
 import { actions } from 'astro:actions';
 
-const session = await getSession(Astro.request);
-if (!session?.user) {
-  return Astro.redirect('/auth/signin');
-}
+// El middleware ya verificó la sesión.
+const { user } = Astro.locals;
 
 // Obtener información del usuario desde la BD
 let userData = {
-  name: session.user.name || 'Usuario',
-  email: session.user.email || '',
+  name: user?.name || 'Usuario',
+  email: user?.email || '',
   phone: '',
   shippingAddress: {
     streetAddress: '',

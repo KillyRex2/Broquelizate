@@ -5,6 +5,12 @@ import AuthLayout from "@/layouts/AuthLayout.astro";
 const email = Astro.cookies.get("email")?.value ?? "";
 const rememberMe = !!email;
 
+const AVISOS: Record<string, string> = {
+  confirmada: 'Tu cuenta quedó lista. Entra con tu correo y contraseña.',
+  contrasena: 'Tu contraseña se cambió. Entra con la nueva.',
+};
+const aviso = AVISOS[Astro.url.searchParams.get('aviso') ?? ''];
+
 // Si ya está logueado, redirigir
 const { isLoggedIn } = Astro.locals;
 if (isLoggedIn) {
@@ -19,6 +25,8 @@ if (isLoggedIn) {
       <h1>Iniciar sesión</h1>
       <p>Ingresa tus credenciales para continuar</p>
     </div>
+
+    {aviso && <p class="login-aviso" role="status">{aviso}</p>}
     
     <!-- Botón de Google -->
     <button type="button" id="google-signin-btn" class="google-btn">
@@ -95,7 +103,7 @@ if (isLoggedIn) {
           <span class="checkmark"></span>
           <span>Recordarme</span>
         </label>
-        <a href="/forgot-password" class="forgot-link">¿Olvidaste tu contraseña?</a>
+        <a href="/recuperar-contrasena" class="forgot-link">¿Olvidaste tu contraseña?</a>
       </div>
 
       <!-- Botón Submit -->
@@ -141,6 +149,17 @@ if (isLoggedIn) {
   .login-header p {
     color: #888;
     font-size: 14px;
+  }
+
+  .login-aviso {
+    margin-bottom: 20px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: rgba(34, 197, 94, 0.12);
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    color: #bbf7d0;
+    font-size: 14px;
+    line-height: 1.5;
   }
 
   /* Google Button */
@@ -459,6 +478,7 @@ if (isLoggedIn) {
   import Swal from "sweetalert2";
   import { signIn } from "auth-astro/client";
   import { signInWithCredentials, getPostLoginUrl } from "@/utils/auth-client";
+  import { correoRecordado } from "@/utils/auth-form";
 
   document.addEventListener('astro:page-load', () => {
     const form = document.getElementById('login-form') as HTMLFormElement | null;
@@ -477,6 +497,10 @@ if (isLoggedIn) {
     // Re-asignar para que TypeScript sepa que no son null en closures
     const emailInput = emailEl;
     const passwordInput = passwordEl;
+
+    // Viene de confirmar su cuenta o de cambiar la contraseña.
+    const correo = correoRecordado();
+    if (correo) emailInput.value = correo;
 
     // Toggle visibilidad de contraseña
     togglePassword?.addEventListener('click', () => {

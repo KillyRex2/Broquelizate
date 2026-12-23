@@ -1,0 +1,58 @@
+---
+// src/pages/restablecer-contrasena.astro
+import AuthLayout from '@/layouts/AuthLayout.astro';
+import TarjetaCuenta from '@/components/auth/TarjetaCuenta.astro';
+import { cuentaDelEnlace } from '@/actions/auth/password.action';
+import { REGLAS_DE_PASSWORD } from '@/utils/password';
+
+const token = Astro.url.searchParams.get('token');
+const cuenta = await cuentaDelEnlace(token);
+---
+
+<AuthLayout title="Elegir contraseña - Broquelizate" privada>
+  {cuenta ? (
+    <TarjetaCuenta titulo="Elige tu nueva contraseña" texto="Al guardarla se cierra tu sesión en los demás dispositivos.">
+      <form id="form-restablecer" novalidate>
+        <input type="hidden" name="token" value={token} />
+        {/* Para que el navegador guarde la contraseña con su correo */}
+        <input type="email" name="email" value={cuenta.email} autocomplete="username" hidden />
+        <label>
+          Nueva contraseña
+          <input type="password" name="password" autocomplete="new-password" required />
+          <span class="cuenta-ayuda">{REGLAS_DE_PASSWORD}</span>
+        </label>
+        <label>
+          Repítela
+          <input type="password" name="confirmacion" autocomplete="new-password" required />
+        </label>
+        <p class="cuenta-error" role="alert"></p>
+        <button type="submit" class="cuenta-boton">Guardar contraseña</button>
+      </form>
+    </TarjetaCuenta>
+  ) : (
+    <TarjetaCuenta titulo="Este enlace ya no sirve" texto="Vence en una hora y se puede usar una sola vez. Pide otro y te llega en unos minutos.">
+      <a href="/recuperar-contrasena" class="cuenta-boton">Pedir otro enlace</a>
+    </TarjetaCuenta>
+  )}
+</AuthLayout>
+
+<script>
+  import { actions } from 'astro:actions';
+  import { alEnviar, recordarCorreo } from '@/utils/auth-form';
+  import { errorDePassword } from '@/utils/password';
+
+  document.addEventListener('astro:page-load', () => {
+    const form = document.getElementById('form-restablecer') as HTMLFormElement | null;
+    if (!form) return;
+    // Fuera de la barra de direcciones y del historial.
+    history.replaceState(history.state, '', location.pathname);
+
+    alEnviar(
+      form,
+      actions.resetPassword,
+      ({ email }) => { recordarCorreo(email); location.assign('/login?aviso=contrasena'); },
+      datos => errorDePassword(String(datos.get('password')))
+        ?? (datos.get('password') === datos.get('confirmacion') ? null : 'Las contraseñas no coinciden'),
+    );
+  });
+</script>

@@ -5,9 +5,14 @@ import MetaPixel from '@/components/MetaPixel.astro';
 
 interface Props {
   title?: string;
+  /**
+   * Páginas que se abren con un enlace secreto. Van sin píxel y sin Referer: los
+   * dos mandan la dirección completa a otro sitio, con el enlace incluido.
+   */
+  privada?: boolean;
 }
 
-const { title = "Broquelizate" } = Astro.props;
+const { title = "Broquelizate", privada = false } = Astro.props;
 ---
 
 <html lang="es">
@@ -17,7 +22,9 @@ const { title = "Broquelizate" } = Astro.props;
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
     <ClientRouter />
-    <MetaPixel />
+    {privada
+      ? <><meta name="robots" content="noindex" /><meta name="referrer" content="no-referrer" /></>
+      : <MetaPixel />}
 </head>
 
   <body>

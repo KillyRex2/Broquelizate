@@ -16,8 +16,10 @@ import {
   adminNewOrderEmail,
   shippingNotificationEmail,
   contactMessageEmail,
+  accountEmail,
   type OrderEmailData,
   type ContactMessageData,
+  type AccountEmailData,
 } from './email-templates.ts';
 
 const apiKey = import.meta.env.RESEND_API_KEY || process.env.RESEND_API_KEY;
@@ -141,3 +143,44 @@ export async function sendContactMessage(c: ContactMessageData): Promise<boolean
     replyTo: c.email,
   });
 }
+
+// ── Correos de la cuenta ─────────────────────────────────────
+
+async function sendAccountEmail(to: string, subject: string, datos: AccountEmailData): Promise<boolean> {
+  if (!resend && import.meta.env.DEV) {
+    // En desarrollo no hay Resend: el enlace sale en la consola para poder seguir.
+    console.log(`✉️ ${subject} → ${to}\n${datos.url}`);
+    return true;
+  }
+  return send({ to, subject, html: accountEmail(datos), replyTo: ADMIN_EMAIL });
+}
+
+export const sendConfirmarCuenta = (to: string, url: string) =>
+  sendAccountEmail(to, 'Confirma tu cuenta · Broquelizate', {
+    titulo: 'Confirma tu cuenta',
+    texto: ['Falta un paso para crear tu cuenta en Broquelizate: confirmar que este correo es tuyo.'],
+    boton: 'Confirmar mi cuenta',
+    url,
+    nota: 'El enlace vence en 24 horas. Si tú no pediste esta cuenta, ignora este correo y no se creará.',
+  });
+
+export const sendCuentaExistente = (to: string, login: string, recuperar: string) =>
+  sendAccountEmail(to, 'Ya tienes una cuenta · Broquelizate', {
+    titulo: 'Ya tienes una cuenta',
+    texto: [
+      'Alguien, quizá tú, quiso crear una cuenta en Broquelizate con este correo, pero ya existe una.',
+      `Si no recuerdas tu contraseña, cámbiala en ${recuperar}`,
+    ],
+    boton: 'Iniciar sesión',
+    url: login,
+    nota: 'Si no fuiste tú, no hace falta que hagas nada: tu cuenta sigue igual.',
+  });
+
+export const sendCambiarPassword = (to: string, url: string) =>
+  sendAccountEmail(to, 'Cambia tu contraseña · Broquelizate', {
+    titulo: 'Cambia tu contraseña',
+    texto: ['Pediste cambiar la contraseña de tu cuenta en Broquelizate.'],
+    boton: 'Elegir una nueva',
+    url,
+    nota: 'El enlace vence en una hora y sirve una sola vez. Si no lo pediste, ignora este correo: tu contraseña no cambia.',
+  });

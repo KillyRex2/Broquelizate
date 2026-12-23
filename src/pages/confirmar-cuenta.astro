@@ -1,0 +1,44 @@
+---
+// src/pages/confirmar-cuenta.astro
+//
+// La cuenta se crea con el botón y no al abrir el enlace: muchos correos abren
+// solos los enlaces para revisarlos, y eso confirmaría cuentas que nadie pidió.
+import AuthLayout from '@/layouts/AuthLayout.astro';
+import TarjetaCuenta from '@/components/auth/TarjetaCuenta.astro';
+import { abrir } from '@/utils/enlaces';
+
+const token = Astro.url.searchParams.get('token');
+const datos = abrir('confirmar-cuenta', token);
+---
+
+<AuthLayout title="Confirmar cuenta - Broquelizate" privada>
+  {datos ? (
+    <TarjetaCuenta titulo="Confirma tu cuenta" texto="Falta este paso para terminar tu registro.">
+      <form id="form-confirmar">
+        <input type="hidden" name="token" value={token} />
+        <p class="cuenta-texto" style="margin:0">
+          Se creará una cuenta para <strong>{datos.email}</strong> con la contraseña que elegiste al registrarte.
+          Si no fuiste tú, cierra esta página.
+        </p>
+        <p class="cuenta-error" role="alert"></p>
+        <button type="submit" class="cuenta-boton">Confirmar mi cuenta</button>
+      </form>
+    </TarjetaCuenta>
+  ) : (
+    <TarjetaCuenta titulo="Este enlace ya no sirve" texto="Vence en 24 horas. Regístrate otra vez y te mandamos uno nuevo.">
+      <a href="/register" class="cuenta-boton">Crear cuenta</a>
+    </TarjetaCuenta>
+  )}
+</AuthLayout>
+
+<script>
+  import { actions } from 'astro:actions';
+  import { alEnviar, recordarCorreo } from '@/utils/auth-form';
+
+  document.addEventListener('astro:page-load', () => {
+    const form = document.getElementById('form-confirmar') as HTMLFormElement | null;
+    if (!form) return;
+    history.replaceState(history.state, '', location.pathname);
+    alEnviar(form, actions.confirmAccount, ({ email }) => { recordarCorreo(email); location.assign('/login?aviso=confirmada'); });
+  });
+</script>

@@ -2,8 +2,7 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro:schema';
 import { db, orders, order_items, User } from 'astro:db';
-import { eq, and, desc } from 'astro:db';
-import { getSession } from 'auth-astro/server';
+import { eq, and, desc, sql } from 'astro:db';
 import { assertAdmin } from '../_guard';
 import { saveQuote } from '@/utils/checkout';
 import { esSoloIntento, estaSinPagar, movimientoPorEstado } from '@/utils/order-status';
@@ -813,10 +812,7 @@ export const trackShipment = defineAction({
     carrier: z.string().optional(),
   }),
   handler: async (input, context) => {
-    const session = await getSession(context.request);
-    if (!session?.user) {
-      throw new Error('No autorizado');
-    }
+    if (!context.locals.isLoggedIn) throw new Error('No autorizado');
 
     try {
       const trackingInfo = await fetchTrackingInfo(input.trackingNumber, input.carrier);
@@ -1032,15 +1028,13 @@ export const getUserProfile = defineAction({
   input: z.object({}),
   handler: async (input, context) => {
     try {
-      const session = await getSession(context.request);
-      if (!session?.user?.email) {
-        throw new Error('No autorizado');
-      }
+      const email = context.locals.user?.email;
+      if (!email) throw new Error('No autorizado');
 
       const users = await db
         .select()
         .from(User)
-        .where(eq(User.email, session.user.email))
+        .where(eq(User.email, email))
         .all();
 
       const user = users[0];
@@ -1095,10 +1089,8 @@ export const updateUserProfile = defineAction({
   }),
   handler: async (input, context) => {
     try {
-      const session = await getSession(context.request);
-      if (!session?.user?.email) {
-        throw new Error('No autorizado');
-      }
+      const email = context.locals.user?.email;
+      if (!email) throw new Error('No autorizado');
 
       await db.update(User)
         .set({
@@ -1106,7 +1098,7 @@ export const updateUserProfile = defineAction({
           phone: input.phone || null,
           updatedAt: new Date(),
         } as any)
-        .where(eq(User.email, session.user.email));
+        .where(eq(User.email, email));
 
       return { success: true, message: 'Información actualizada correctamente' };
     } catch (error) {
@@ -1136,10 +1128,8 @@ export const updateShippingAddress = defineAction({
   }),
   handler: async (input, context) => {
     try {
-      const session = await getSession(context.request);
-      if (!session?.user?.email) {
-        throw new Error('No autorizado');
-      }
+      const email = context.locals.user?.email;
+      if (!email) throw new Error('No autorizado');
 
       const shippingAddressJson = JSON.stringify(input.shippingAddress);
 
@@ -1148,7 +1138,7 @@ export const updateShippingAddress = defineAction({
           shippingAddress: shippingAddressJson,
           updatedAt: new Date(),
         } as any)
-        .where(eq(User.email, session.user.email));
+        .where(eq(User.email, email));
 
       return { success: true, message: 'Dirección actualizada correctamente' };
     } catch (error) {
@@ -1340,7 +1330,8 @@ async function getOrdersFromDatabase(
       whereConditions.push(eq(orders.clientId, clientId));
     }
     if (customerEmail) {
-      whereConditions.push(eq(orders.customerEmail, customerEmail));
+      // Sin distinguir mayúsculas: como invitada pudo escribir "Ana@Gmail.com".
+      whereConditions.push(sql`lower(${orders.customerEmail}) = ${customerEmail.toLowerCase()}`);
     }
     
     if (whereConditions.length === 0) {

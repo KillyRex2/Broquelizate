@@ -8,7 +8,6 @@ import { actions } from 'astro:actions';
 import CheckoutProgress from '@/components/shared/CheckoutProgressBar.astro';
 import { formatDate } from '@/utils/datetime';
 import { getOrderDetails } from '@/utils/order-details';
-import { getSession } from 'auth-astro/server';
 import { accesoAPedido, type MotivoAcceso } from '@/utils/order-access';
 import { confirmarAlVolver, type ResultadoDeCobro } from '@/utils/cobros';
 
@@ -107,11 +106,10 @@ try {
       // ¿Quien abre este enlace tiene derecho a ver los datos personales?
       // El id sirve para ENCONTRAR el pedido; el derecho se gana con sesión
       // o porque el pedido acaba de hacerse. Ver utils/order-access.
-      const sesion = await getSession(Astro.request);
       const acceso = accesoAPedido({
         createdAt: orderData.createdAt,
         customerEmail: (orderData as any).customerEmail,
-        sessionEmail: sesion?.user?.email,
+        sessionEmail: Astro.locals.user?.email,
       });
       motivoAcceso = acceso.motivo;
       const shippingData = orderData.shippingAddress ? JSON.parse(orderData.shippingAddress as string) : {};

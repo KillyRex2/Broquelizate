@@ -1,4 +1,4 @@
-import { loginUser, logout, registerUser } from "./auth";
+import { confirmAccount, loginUser, logout, registerUser, requestPasswordReset, resetPassword } from "./auth";
 import { getProductBySlug } from "./products/get-product-by-slug.action";
 import { getInventoryStats, getProductsByPage } from "./products/get-products-by-page.action";
 import { loadProductsFromCart } from "./cart/load-products-from-cart.actions";
@@ -30,6 +30,9 @@ export const server = {
 
     // Auth
     registerUser,
+    confirmAccount,
+    requestPasswordReset,
+    resetPassword,
     logout,
     loginUser,
     
