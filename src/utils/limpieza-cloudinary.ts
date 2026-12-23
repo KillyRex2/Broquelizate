@@ -25,11 +25,12 @@
 //
 // Una imagen se borra solo si cumple las DOS:
 //
-//   · No aparece en ningún pedido. Si está en order_items.customizationData,
-//     es parte de una venta real y se queda para siempre: la dueña necesita
-//     verla para fabricar la pieza, y la clienta para reclamar.
+//   · No aparece en ningún pedido. Si está en order_items —en
+//     customizationData, o en engraving, que es donde la guarda el grabado
+//     láser— es parte de una venta real y se queda para siempre: la dueña
+//     necesita verla para fabricar la pieza, y la clienta para reclamar.
 //   · Tiene más días que el periodo de gracia. Entre que alguien sube su
-//     imagen y paga pueden pasar horas o días, con el carrito guardado en una
+//     imagen y paga pueden pasar semanas, con el carrito guardado en una
 //     cookie. Borrar en ese hueco deja un pedido con una imagen rota, que es
 //     peor que el espacio que se ahorra.
 //
@@ -38,23 +39,15 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { db, order_items } from 'astro:db';
 import { CARPETA_PERSONALIZACION, publicIdDesdeUrl } from './subida-publica';
+import { CART_IMAGE_GRACE_DAYS } from './cart-lifetime';
+import { configurarCloudinary } from './cloudinary-config';
 
 /**
- * Configurar al importar haría que cargar este archivo exigiera las variables
- * de entorno aunque solo se use una función pura. Solo lo llama lo que de
- * verdad habla con Cloudinary.
+ * Sale de lo que dura el carrito (ver cart-lifetime). Eran siete días contra
+ * una cookie de treinta: a la segunda semana la imagen se podía borrar con el
+ * carrito todavía vivo, y el pedido llegaba al taller con la imagen rota.
  */
-function configurar() {
-  const env: any = (import.meta as any)?.env ?? {};
-  cloudinary.config({
-    cloud_name: env.CLOUDINARY_CLOUD_NAME,
-    api_key: env.CLOUDINARY_API_KEY,
-    api_secret: env.CLOUDINARY_API_SECRET,
-  });
-}
-
-/** Siete días. Cubre de sobra el carrito abandonado que se recupera. */
-export const HORAS_DE_GRACIA = 24 * 7;
+export const HORAS_DE_GRACIA = 24 * CART_IMAGE_GRACE_DAYS;
 
 export interface RecursoCloudinary {
   public_id: string;
@@ -145,15 +138,26 @@ export function idsEnTexto(texto: string | null | undefined): string[] {
   return ids;
 }
 
+/**
+ * Las DOS columnas donde un pedido guarda imágenes. `engraving` está marcada
+ * como obsoleta, pero create-order la sigue escribiendo y en pedidos viejos es
+ * la única copia. Mirar solo customizationData dejaba esas imágenes como
+ * huérfanas: la limpieza las habría borrado estando vendidas.
+ */
 async function idsUsadosEnPedidos(): Promise<Set<string>> {
-  const filas = await db.select({ datos: order_items.customizationData }).from(order_items);
+  const filas = await db
+    .select({ personalizacion: order_items.customizationData, grabado: order_items.engraving })
+    .from(order_items);
   const ids = new Set<string>();
-  for (const f of filas) for (const id of idsEnTexto(f.datos)) ids.add(id);
+  for (const f of filas) {
+    for (const id of idsEnTexto(f.personalizacion)) ids.add(id);
+    for (const id of idsEnTexto(f.grabado)) ids.add(id);
+  }
   return ids;
 }
 
 async function listarCarpeta(): Promise<RecursoCloudinary[]> {
-  configurar();
+  configurarCloudinary();
   const todos: RecursoCloudinary[] = [];
   let cursor: string | undefined;
   // Tope de seguridad: 20 páginas de 500 son 10 000 imágenes. Más que eso y el
@@ -184,7 +188,10 @@ export interface Resultado {
   enUso: number;
   muyNuevas: number;
   huerfanas: number;
+  /** Lo que pesan las huérfanas: lo que se puede liberar. */
+  bytesHuerfanas: number;
   borradas: number;
+  /** Lo que pesaban las que Cloudinary confirmó borradas. */
   bytesLiberados: number;
   modo: 'reporte' | 'borrar';
   ejemplos: string[];
@@ -205,14 +212,20 @@ export async function limpiar(
   const decision = decidirQueBorrar(recursos, idsEnUso, Date.now(), horasDeGracia);
 
   let borradas = 0;
+  let bytesLiberados = 0;
   if (modo === 'borrar' && decision.aBorrar.length) {
-    configurar();
+    configurarCloudinary();
+    const peso = new Map(decision.aBorrar.map((r) => [r.public_id, Number(r.bytes) || 0]));
     // De 100 en 100, que es el tope de delete_resources.
     for (let i = 0; i < decision.aBorrar.length; i += 100) {
       const lote = decision.aBorrar.slice(i, i + 100).map((r) => r.public_id);
       try {
         const resp: any = await cloudinary.api.delete_resources(lote);
-        borradas += Object.values(resp?.deleted || {}).filter((v) => v === 'deleted').length;
+        for (const [id, estado] of Object.entries(resp?.deleted || {})) {
+          if (estado !== 'deleted') continue;
+          borradas++;
+          bytesLiberados += peso.get(id) ?? 0;
+        }
       } catch (e) {
         console.error('[Limpieza] Falló un lote, se sigue con el resto:', e);
       }
@@ -224,8 +237,9 @@ export async function limpiar(
     enUso: decision.enUso,
     muyNuevas: decision.muyNuevas,
     huerfanas: decision.aBorrar.length,
+    bytesHuerfanas: decision.bytesALiberar,
     borradas,
-    bytesLiberados: modo === 'borrar' ? decision.bytesALiberar : 0,
+    bytesLiberados,
     modo,
     ejemplos: decision.aBorrar.slice(0, 5).map((r) => r.public_id),
   };

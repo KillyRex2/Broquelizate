@@ -4,6 +4,7 @@ import { and, or, count, db, eq, gt, inArray, lte, Product, ProductImage, Produc
 import { z } from "astro:schema";
 import { likePattern, unaccentSqlExpr } from "@/utils/search";
 import { getMaterialNames, getJewelryTypeNames } from "@/utils/catalog";
+import { assertAdmin, isAdminContext } from "../_guard";
 
 // Los materiales validos salen de CatalogOption (editable desde
 // /admin/catalogos). Antes era una lista quemada aqui que se habia
@@ -59,7 +60,11 @@ export const handler = async ({
   engraving,
   sortBy,
   sortOrder,
-}: z.infer<typeof inputSchema>) => {
+}: z.infer<typeof inputSchema>, context?: { locals?: unknown }) => {
+  // La usan el catalogo publico y el inventario del panel. El costo solo viaja
+  // si quien llama es admin; sin contexto (llamada directa) no viaja.
+  const verCosto = isAdminContext(context);
+
   console.log("Parámetros de búsqueda recibidos:", {
     search,
     category,
@@ -352,6 +357,7 @@ export const handler = async ({
       
       return {
         ...product,
+        cost: verCosto ? product.cost : null,
         images
       };
     });
@@ -374,8 +380,11 @@ export const getProductsByPage = defineAction({
   handler
 });
 
+// Valor del inventario, costo total y ganancia estimada: solo para el panel.
 export const getInventoryStats = defineAction({
-  handler: async () => {
+  handler: async (_input, context) => {
+    assertAdmin(context); // 🔒 Solo admin
+
     const allProducts = await db.select().from(Product);
     const LOW_STOCK_THRESHOLD = 5;
 

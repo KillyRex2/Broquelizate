@@ -1,6 +1,7 @@
-import { defineAction } from "astro:actions";
-import { db, eq, Product, ProductImage, ProductVariant } from "astro:db";
+import { ActionError, defineAction } from "astro:actions";
+import { and, db, eq, Product, ProductImage, ProductVariant, sql } from "astro:db";
 import { z } from "astro:schema";
+import { isAdminContext } from "../_guard";
 
 // ✅ NUEVO: Definir tipos para las variantes
 interface VariantData {
@@ -21,37 +22,21 @@ interface ImageData {
     image: string;
 }
 
-const newProduct = {
-    id: '',
-    name: 'Broquel perron',
-    price: 100,
-    description: `Elegante arete que realza tu estilo con sofisticación y calidad excepcional.`,
-    category: 'Titanio',
-    slug: 'nuevo-producto',
-    type: 'Broqueles',
-    stock: 1,
-    piercing_name: 'Lóbulo',
-    cost: 50.2,
-    hasVariants: false,
-    user: ''
-}
-
 export const getProductBySlug = defineAction({
     accept: 'json',
     input: z.string(),
-    handler: async(slug) => {
-        // Caso especial para nuevo producto
-        if(slug === 'new') {
-            return {
-                product: newProduct,
-                images: [],
-                generalImages: [],
-                variantImages: [],
-                variants: [] as VariantData[], // ✅ Tipo explícito
-            }
-        }
+    handler: async(slug, context) => {
+        // La usan la ficha publica y el editor del panel. El costo solo viaja
+        // si quien llama es admin.
+        const verCosto = isAdminContext(context);
 
-        // Obtener producto existente con todos los campos necesarios
+        // Obtener producto existente con todos los campos necesarios.
+        //
+        // El borrado es logico (isDeleted), asi que la fila sigue ahi: sin
+        // este filtro, un enlace guardado o un resultado de Google abria la
+        // ficha completa de un producto retirado, con su boton de comprar.
+        // El NULL cuenta como vigente: es lo que traen los productos de antes
+        // de que existiera la columna.
         const [product] = await db
             .select({
                 id: Product.id,
@@ -71,10 +56,13 @@ export const getProductBySlug = defineAction({
                 user: Product.user
             })
             .from(Product)
-            .where(eq(Product.slug, slug))
+            .where(and(
+                eq(Product.slug, slug),
+                sql`(${Product.isDeleted} = 0 OR ${Product.isDeleted} IS NULL)`
+            ))
 
         if (!product){
-            throw new Error(`Product with slug ${slug} not found`)
+            throw new ActionError({ code: 'NOT_FOUND', message: 'Producto no encontrado' });
         }
 
         // ✅ Obtener TODAS las imágenes del producto (generales + variantes)
@@ -112,6 +100,7 @@ export const getProductBySlug = defineAction({
         return {
             product: {
                 ...product,
+                cost: verCosto ? product.cost : null,
                 hasVariants: product.hasVariants ?? false,
             },
             images: allImages.map(img => ({

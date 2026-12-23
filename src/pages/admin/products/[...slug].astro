@@ -574,6 +574,7 @@ const initialPiercingValue = Array.isArray(product.piercing_name)
   import { Confirm, Alert, Toast } from '@/utils/alerts';
   import { navigate } from 'astro:transitions/client';
   import { achicarFoto, pesoLegible } from '@/utils/image-resize';
+  import { generateFieldId, parseCustomizationFields } from '@/utils/customization';
 
   const FILTERS_STORAGE_KEY = 'admin_products_filters';
 
@@ -636,17 +637,7 @@ const initialPiercingValue = Array.isArray(product.piercing_name)
     const addCustomFieldBtn = document.getElementById('add-customization-field');
     const allowsEngravingHidden = document.getElementById('allows-engraving-hidden') as HTMLInputElement;
     
-    let customizationFields: any[] = [];
-    try {
-      customizationFields = JSON.parse(customFieldsJson?.value || '[]');
-    } catch { customizationFields = []; }
-
-    function generateFieldId(label: string): string {
-      return label.toLowerCase()
-        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-z0-9]+/g, '_')
-        .replace(/^_+|_+$/g, '') || 'campo_' + Date.now();
-    }
+    let customizationFields: any[] = parseCustomizationFields(customFieldsJson?.value);
 
     function syncCustomizationFields(): void {
       if (customFieldsJson) {
@@ -877,7 +868,9 @@ const initialPiercingValue = Array.isArray(product.piercing_name)
           };
 
           const newField: any = {
-            id: generateFieldId(defaultLabels[fieldType] + '_' + Date.now()),
+            // Con la hora, para no reciclar el id de un campo que se borró: un
+            // carrito viejo le pasaría su valor al campo nuevo.
+            id: generateFieldId(`${defaultLabels[fieldType]}_${Date.now()}`, customizationFields.map((f: any) => f.id)),
             type: fieldType,
             label: defaultLabels[fieldType],
             required: true,
@@ -928,23 +921,11 @@ const initialPiercingValue = Array.isArray(product.piercing_name)
       } else if (prop === 'pricePerPiece') {
         customizationFields[index][prop] = Math.max(0, parseFloat(target.value) || 0);
         updatePiecesExample(index);
-      } else if (prop === 'label') {
-        const anterior = customizationFields[index].id;
-        customizationFields[index][prop] = target.value;
-        if (!customizationFields[index]._idManual) {
-          customizationFields[index].id = generateFieldId(target.value);
-          // Renombrar un campo le cambia el id. Si era un grupo de piezas, los
-          // textos que le llevaban la cuenta apuntarían a un id que ya no
-          // existe y se irían en silencio al primer grupo: los textos de las
-          // piedritas pasarían a contar corazones. Se reapunta aquí.
-          const nuevo = customizationFields[index].id;
-          if (anterior !== nuevo && customizationFields[index].type === 'pieces') {
-            customizationFields.forEach((f: any) => {
-              if (f.piecesFieldId === anterior) f.piecesFieldId = nuevo;
-            });
-          }
-        }
       } else {
+        // Renombrar (prop 'label') cambia solo el nombre, nunca el id: ver
+        // generateFieldId. Antes el id se recalculaba con cada tecla y, si a
+        // medio escribir coincidía con el de otro grupo, los textos de ese
+        // otro grupo se cambiaban de dueño.
         customizationFields[index][prop] = target.value;
       }
       

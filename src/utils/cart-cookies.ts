@@ -1,6 +1,7 @@
 // src/utils/cart-cookies.ts
 import type { CartItem } from "@/interfaces";
 import Cookies from 'js-cookie';
+import { CART_COOKIE_DAYS } from './cart-lifetime';
 import { updateCartStore, clearCartStore } from '@/store';
 
 export class CartCookiesClient {
@@ -207,7 +208,7 @@ export class CartCookiesClient {
     private static setCart(cart: CartItem[]): void {
         const isProduction = window.location.protocol === 'https:';
         Cookies.set('cart', JSON.stringify(cart), {
-            expires: 30,
+            expires: CART_COOKIE_DAYS,
             sameSite: 'lax',
             secure: isProduction,
             path: '/'
