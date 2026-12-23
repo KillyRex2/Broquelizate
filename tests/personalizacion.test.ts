@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { generateFieldId, getCustomizationExtra, parseCustomizationFields, piecesFieldForText } from '@/utils/customization';
+import {
+  generateFieldId, getCustomizationExtra, hydrateCustomization, parseCustomizationFields, piecesFieldForText,
+  validateCustomizationValues,
+} from '@/utils/customization';
 
 const piezas = (id: string, label: string, minPieces: number, maxPieces: number, pricePerPiece: number, order = 0) =>
   ({ id, type: 'pieces' as const, label, required: true, minPieces, maxPieces, pricePerPiece, order });
@@ -48,5 +51,31 @@ describe('id de los campos', () => {
 
   it.each(['', 'no es json', '{}', null])('un valor dañado no rompe la ficha: %s', raw => {
     expect(parseCustomizationFields(raw)).toEqual([]);
+  });
+});
+
+describe('campos obligatorios', () => {
+  const nombre = { id: 'n', type: 'text' as const, label: 'Nombre', required: true, maxLength: 5, order: 0 };
+  const con = (value: string) => [{ fieldId: 'n', label: 'Nombre', type: 'text' as const, value }];
+
+  it.each([[[]], [con('')], [con('   ')]])('uno vacío no pasa', values => {
+    expect(validateCustomizationValues([nombre], values)).toEqual(['"Nombre" es obligatorio']);
+  });
+
+  it('con un texto por pieza, el máximo es de cada uno y no de la suma', () => {
+    const porPieza = { ...nombre, perPiece: true };
+    expect(validateCustomizationValues([porPieza], con('Pieza 1: Ana | Pieza 2: Luisa'))).toEqual([]);
+    expect(validateCustomizationValues([porPieza], con('Pieza 1: Ana | Pieza 2: Fernanda'))).toHaveLength(1);
+  });
+});
+
+describe('lo que viene de la cookie del carrito', () => {
+  it('toma la etiqueta que el producto tiene hoy', () => {
+    expect(hydrateCustomization([corazones], [{ fieldId: 'corazones', value: '3' }]))
+      .toEqual([{ fieldId: 'corazones', label: 'Corazones', type: 'pieces', value: '3' }]);
+  });
+
+  it('si el campo ya no existe, no pierde lo que escribió la clienta', () => {
+    expect(hydrateCustomization([], [{ fieldId: 'x', value: 'Ana' }])[0]).toMatchObject({ value: 'Ana', label: 'Personalización' });
   });
 });
