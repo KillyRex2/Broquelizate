@@ -235,6 +235,9 @@
               productId: i.productId,
               quantity: i.quantity,
               combinationId: i.combinationId ?? null,
+              // El carrito del mostrador guarda aquí la variante o la
+              // combinación. Sin mandarla, el QR cobraba el precio base.
+              variantId: i.variantId ?? null,
               variantCombination: i.variantName ?? null,
               variantSku: i.sku ?? null,
             })),

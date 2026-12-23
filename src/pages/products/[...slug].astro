@@ -140,14 +140,15 @@ const processVariants = (variantsData: any): ProcessedVariantGroup[] | null => {
   const multiGroup = groupCount >= 2;
 
   return Object.entries(variantsData.groupedVariants).map(([variantName, group]: [string, any]) => {
-    const processedOptions = group.options.map((option: VariantOption) => ({
+    const activas = group.options.filter((option: any) => option.isActive !== false);
+    const processedOptions = activas.map((option: VariantOption) => ({
       ...option,
       isOutOfStock: multiGroup ? false : option.stock <= 0,
       hasImage: variantImageMap.has(option.id),
     }));
 
     return { variantName, options: processedOptions };
-  });
+  }).filter(group => group.options.length > 0);
 };
 
 const processedVariants = processVariants(variantsData);
@@ -1159,20 +1160,31 @@ let relatedProducts: any[] = [];
         .sort()
         .join(' - ');
 
-      // Buscar localmente (sin llamada al servidor)
-      let combo = combinationsData.find((c: any) => c.name === combinationName);
+      // Con un solo grupo no hay combinaciones: lo elegido es la variante misma.
+      // Hay que guardar SU id, porque es con lo que el servidor sabe cuánto
+      // cobrar y de cuál descontar. Antes se guardaba 'calculated', que no existe
+      // en ninguna tabla.
+      const isSingleGroup = selectedButtons.length === 1;
 
-      if (!combo) {
-        // Fallback: precio = base + suma de ajustes (igual que getVariantCombination)
+      // Buscar localmente (sin llamada al servidor)
+      let combo = isSingleGroup ? null : combinationsData.find((c: any) => c.name === combinationName);
+
+      if (!combo && !isSingleGroup && combinationsData.length > 0) {
+        // Hay combinaciones, pero no esta: está desactivada o no se vende.
+        combo = { id: null, name: combinationName, price: basePrice, stock: 0, sku: null };
+      } else if (!combo) {
+        // Un solo grupo, o dos cuyas combinaciones nunca se generaron:
+        // precio = base + suma de ajustes.
         const totalAdjustment = selectedButtons.reduce(
           (sum, b) => sum + (parseFloat(b?.dataset.priceAdjustment || '0') || 0), 0
         );
         const stock = Math.min(...selectedButtons.map((b) => parseInt(b?.dataset.stock || '0') || 0));
-        combo = { id: 'calculated', name: combinationName, price: basePrice + totalAdjustment, stock, sku: null };
+        combo = { id: null, name: combinationName, price: basePrice + totalAdjustment, stock, sku: null };
       }
 
       currentCombination = {
         id: combo.id,
+        variantId: isSingleGroup ? selectedButtons[0]?.dataset.variantId : null,
         combinationName: combo.name,
         price: combo.price,
         stock: combo.stock,
@@ -1212,10 +1224,11 @@ let relatedProducts: any[] = [];
         qtyInput.value = Math.max(1, combo.stock).toString();
       }
 
-      // Imagen de la combinación si existe
-      const comboImage = combinationImageMapData[combo.id];
+      // Imagen de la combinación si existe. Con un solo grupo no se toca:
+      // selectVariantOption ya puso la foto de la variante y esto la quitaba.
+      const comboImage = combo.id ? combinationImageMapData[combo.id] : null;
       const updateSliderFn = (window as any).updateSliderImages;
-      if (typeof updateSliderFn === 'function') {
+      if (!isSingleGroup && typeof updateSliderFn === 'function') {
         updateSliderFn('product-main-slider', comboImage ? [comboImage] : generalImages);
       }
     }
@@ -1295,7 +1308,8 @@ let relatedProducts: any[] = [];
         };
         
         if (hasVariants && currentCombination) {
-          cartItem.combinationId = currentCombination.id;
+          if (currentCombination.id) cartItem.combinationId = currentCombination.id;
+          if (currentCombination.variantId) cartItem.variantId = currentCombination.variantId;
           cartItem.variantName = currentCombination.combinationName || 
             Object.entries(selectedVariants)
               .map(([name, id]) => {
