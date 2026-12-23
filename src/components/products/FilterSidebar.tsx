@@ -13,6 +13,7 @@
 
 import { useState, useEffect, useMemo, type FormEvent, type ReactNode } from 'react';
 import { navigate } from 'astro:transitions/client';
+import { PRICE_FILTER_MAX as MAX_PRICE } from '@/utils/catalog-filters';
 
 export interface MaterialOption {
   value: string;
@@ -28,6 +29,8 @@ interface FilterSidebarProps {
     piercing?: string;
     jewelryType?: string;
     engraving?: boolean;
+    /** Orden elegido en la barra del catálogo; aquí solo se conserva. */
+    sort?: string;
   };
   /**
    * Materiales que se ofrecen, desde CatalogOption. Los manda el servidor
@@ -43,8 +46,6 @@ interface FilterSidebarProps {
    */
   jewelryTypes?: string[];
 }
-
-const MAX_PRICE = 5000;
 
 // El color ayuda más que un icono: en joyería el material ES el color.
 // Esta lista es solo el respaldo: lo normal es que llegue por props desde
@@ -131,6 +132,8 @@ export const FilterSidebar = ({
     // estuviera aquí, se perdería en cuanto alguien tocara cualquier otro
     // filtro, y la sección entera se desarmaría sola al primer clic.
     engraving: initialValues?.engraving ?? false,
+    // Por lo mismo: sin esto, aplicar un filtro reiniciaba el orden.
+    sort: initialValues?.sort ?? '',
   });
 
   const [filters, setFilters] = useState(initial);
@@ -178,6 +181,7 @@ export const FilterSidebar = ({
     if (f.search.trim()) q.set('search', f.search.trim());
     if (f.inStock) q.set('stockFilter', 'inStock');
     if (f.engraving) q.set('engraving', 'true');
+    if (f.sort) q.set('sort', f.sort);
     return q.toString();
   };
 
@@ -187,7 +191,7 @@ export const FilterSidebar = ({
   };
 
   const reset = () => {
-    setFilters({ categories: [], jewelryTypes: [], piercings: [], price: MAX_PRICE, search: '', inStock: false, engraving: false });
+    setFilters({ categories: [], jewelryTypes: [], piercings: [], price: MAX_PRICE, search: '', inStock: false, engraving: false, sort: '' });
     navigate('/products?page=1');
   };
 
