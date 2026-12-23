@@ -45,6 +45,7 @@ import {
   CatalogOption, ShippingQuote,
 } from 'astro:db';
 import { idsEnTexto, type RecursoCloudinary } from './limpieza-cloudinary';
+import { CART_IMAGE_GRACE_DAYS } from './cart-lifetime';
 
 /**
  * La configuración va aquí dentro y no en el cuerpo del módulo a propósito.
@@ -83,8 +84,12 @@ export const IDS_INTOCABLES: string[] = [
   'sample',
 ];
 
-/** Treinta días: el montón viejo no tiene prisa y el margen sale barato. */
-export const DIAS_DE_GRACIA = 30;
+/**
+ * La misma gracia que la limpieza normal. Esto recorre TODO Cloudinary, también
+ * la carpeta de las clientas, así que un margen menor borraría imágenes de
+ * carritos vivos por la puerta de atrás.
+ */
+export const DIAS_DE_GRACIA = CART_IMAGE_GRACE_DAYS;
 
 /**
  * Todas las tablas, no una selección.

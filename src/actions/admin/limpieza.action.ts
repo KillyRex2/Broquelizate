@@ -9,6 +9,7 @@ import { z } from 'astro:schema';
 import { assertAdmin } from '../_guard';
 import { limpiar, HORAS_DE_GRACIA } from '@/utils/limpieza-cloudinary';
 import { auditar, DIAS_DE_GRACIA } from '@/utils/auditoria-cloudinary';
+import { CART_COOKIE_DAYS } from '@/utils/cart-lifetime';
 
 export const limpiarImagenesHuerfanas = defineAction({
   accept: 'json',
@@ -16,9 +17,9 @@ export const limpiarImagenesHuerfanas = defineAction({
     // 'reporte' por omisión: la primera vez conviene ver el número antes de
     // dejar que borre.
     modo: z.enum(['reporte', 'borrar']).default('reporte'),
-    // El mínimo de 24 h no es negociable desde fuera: por debajo se empiezan a
-    // borrar imágenes de carritos que todavía pueden convertirse en venta.
-    horasDeGracia: z.coerce.number().int().min(24).max(24 * 90).default(HORAS_DE_GRACIA),
+    // El mínimo no es negociable desde fuera: por debajo de lo que dura la
+    // cookie se borran imágenes de carritos que todavía pueden ser una venta.
+    horasDeGracia: z.coerce.number().int().min(24 * CART_COOKIE_DAYS).max(24 * 365).default(HORAS_DE_GRACIA),
   }),
   handler: async ({ modo, horasDeGracia }, context: ActionAPIContext) => {
     assertAdmin(context);
@@ -29,6 +30,7 @@ export const limpiarImagenesHuerfanas = defineAction({
     return {
       success: true,
       ...r,
+      diasDeGracia: Math.round(horasDeGracia / 24),
       mensaje:
         modo === 'reporte'
           ? `${r.huerfanas} imágenes se pueden borrar de ${r.revisadas} revisadas. ${r.enUso} están en pedidos y ${r.muyNuevas} son muy recientes.`
@@ -50,7 +52,7 @@ export const auditarCloudinary = defineAction({
   accept: 'json',
   input: z.object({
     modo: z.enum(['reporte', 'borrar']).default('reporte'),
-    diasDeGracia: z.coerce.number().int().min(7).max(365).default(DIAS_DE_GRACIA),
+    diasDeGracia: z.coerce.number().int().min(CART_COOKIE_DAYS).max(365).default(DIAS_DE_GRACIA),
     /** Obligatorio para borrar: el número que dio el reporte. */
     esperadas: z.coerce.number().int().min(0).optional(),
     /** El reporte completo puede ser largo; por omisión solo van 50 ejemplos. */

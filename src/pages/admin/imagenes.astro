@@ -1,0 +1,196 @@
+---
+// src/pages/admin/imagenes.astro
+//
+// Botón para liberar espacio en Cloudinary: borra las imágenes que subieron
+// clientas para personalizar una pieza y nunca llegaron a un pedido.
+//
+// La página no consulta nada al abrirse. Contar las imágenes recorre toda la
+// carpeta en Cloudinary, y eso solo tiene sentido cuando alguien lo pide.
+//
+// La otra limpieza, auditarCloudinary (el montón viejo, donde las fotos del
+// catálogo y las de las clientas están revueltas), no está aquí a propósito:
+// exige revisar la lista a mano antes de borrar.
+import AdminLayout from '@/layouts/AdminLayout.astro';
+import { CART_COOKIE_DAYS, CART_IMAGE_GRACE_DAYS } from '@/utils/cart-lifetime';
+---
+
+<AdminLayout title="Imágenes">
+  <div class="img-root">
+    <header class="img-head">
+      <h1 class="img-h1">Imágenes de clientas</h1>
+      <p class="img-lead">
+        Cuando una clienta personaliza una pieza, su imagen se guarda aunque no
+        termine la compra. Aquí puedes borrar las que ya no sirven y liberar
+        espacio para las fotos de tus productos.
+      </p>
+    </header>
+
+    <section class="img-card">
+      <ul class="img-rules">
+        <li><strong>Nunca se borra</strong> una imagen que esté en un pedido, ni las fotos de tus productos.</li>
+        <li>
+          <strong>Solo se borran</strong> las que tienen más de {CART_IMAGE_GRACE_DAYS} días. El
+          carrito de una clienta dura {CART_COOKIE_DAYS}, así que queda margen de sobra.
+        </li>
+      </ul>
+
+      <button type="button" id="img-check" class="img-btn img-btn-gold">Revisar cuántas sobran</button>
+
+      <div id="img-result" class="img-result" aria-live="polite" hidden>
+        <dl class="img-stats">
+          <div><dt>Revisadas</dt><dd data-stat="revisadas">0</dd></div>
+          <div><dt>En pedidos</dt><dd data-stat="enUso">0</dd></div>
+          <div><dt>Recientes</dt><dd data-stat="muyNuevas">0</dd></div>
+          <div class="is-key"><dt>Se pueden borrar</dt><dd data-stat="huerfanas">0</dd></div>
+        </dl>
+        <p id="img-message" class="img-message"></p>
+        <button type="button" id="img-delete" class="img-btn img-btn-danger" hidden></button>
+      </div>
+    </section>
+  </div>
+</AdminLayout>
+
+<style>
+  .img-root {
+    --line: rgba(255, 255, 255, 0.08);
+    --txt-2: rgba(255, 255, 255, 0.65);
+    --txt-3: rgba(255, 255, 255, 0.5);
+    --gold: #eab308;
+    --gold-2: #f59e0b;
+    --danger: #f87171;
+
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 32px 24px 80px;
+    color: #fff;
+  }
+
+  .img-head { margin-bottom: 26px; }
+  .img-h1 { font-size: 1.75rem; font-weight: 900; letter-spacing: -0.02em; }
+  .img-lead { color: var(--txt-2); font-size: 0.9rem; margin-top: 6px; max-width: 560px; line-height: 1.55; }
+
+  .img-card {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 22px;
+  }
+
+  .img-rules {
+    margin: 0 0 20px; padding: 0; list-style: none;
+    display: grid; gap: 8px;
+    color: var(--txt-2); font-size: 0.86rem; line-height: 1.55;
+  }
+  .img-rules strong { color: #fff; }
+
+  .img-btn {
+    border: 1px solid transparent; border-radius: 9px;
+    padding: 11px 18px; min-height: 44px;
+    font-size: 0.88rem; font-weight: 700; cursor: pointer;
+  }
+  .img-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .img-btn:disabled { opacity: 0.45; cursor: progress; }
+  .img-btn-gold { background: linear-gradient(135deg, var(--gold), var(--gold-2)); color: #1a1a1a; }
+  .img-btn-danger { background: none; border-color: rgba(248, 113, 113, 0.45); color: var(--danger); margin-top: 14px; }
+  .img-btn-danger:hover:not(:disabled) { background: rgba(248, 113, 113, 0.12); }
+
+  .img-result { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--line); }
+  .img-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0; }
+  .img-stats > div { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .img-stats dt { font-size: 0.75rem; color: var(--txt-3); }
+  .img-stats dd { margin: 2px 0 0; font-size: 1.45rem; font-weight: 800; }
+  .img-stats .is-key { border-color: rgba(234, 179, 8, 0.4); }
+  .img-stats .is-key dd { color: var(--gold); }
+  .img-message { margin-top: 14px; color: var(--txt-2); font-size: 0.88rem; line-height: 1.55; }
+
+  @media (max-width: 640px) {
+    .img-root { padding: 22px 6px 70px; }
+    .img-stats { grid-template-columns: repeat(2, 1fr); }
+    .img-btn { width: 100%; }
+  }
+</style>
+
+<script>
+  import { actions } from 'astro:actions';
+  import { Alert, Confirm, Toast } from '@/utils/alerts';
+
+  const imagenes = (n: number) => `${n.toLocaleString('es-MX')} ${n === 1 ? 'imagen' : 'imágenes'}`;
+  const peso = (bytes: number) => {
+    const mb = bytes / 1024 / 1024;
+    return mb > 0 && mb < 0.1 ? 'menos de 0.1 MB' : `${mb.toLocaleString('es-MX', { maximumFractionDigits: 1 })} MB`;
+  };
+
+  document.addEventListener('astro:page-load', () => {
+    const checkBtn = document.querySelector<HTMLButtonElement>('#img-check');
+    const deleteBtn = document.querySelector<HTMLButtonElement>('#img-delete');
+    const result = document.querySelector<HTMLElement>('#img-result');
+    const message = document.querySelector<HTMLElement>('#img-message');
+    if (!checkBtn || !deleteBtn || !result || !message) return;
+
+    let sobran = 0;
+    let bytes = 0;
+
+    const ocupado = (si: boolean) => { checkBtn.disabled = si; deleteBtn.disabled = si; };
+
+    async function correr(modo: 'reporte' | 'borrar') {
+      ocupado(true);
+      const aviso = Toast.loading(modo === 'reporte' ? 'Revisando imágenes...' : 'Borrando imágenes...');
+      try {
+        const { data, error } = await actions.limpiarImagenesHuerfanas({ modo });
+        if (error) throw error;
+        return data;
+      } catch (err) {
+        console.error('[Imágenes]', err);
+        await Alert.error(
+          modo === 'reporte' ? 'No se pudo revisar' : 'No se pudo borrar',
+          'Cloudinary no respondió. Espera un momento y vuelve a intentarlo.'
+        );
+        return null;
+      } finally {
+        Toast.dismiss(aviso);
+        ocupado(false);
+      }
+    }
+
+    async function revisar(resumen = '') {
+      const r = await correr('reporte');
+      if (!r) return;
+
+      sobran = r.huerfanas;
+      bytes = r.bytesHuerfanas;
+      for (const clave of ['revisadas', 'enUso', 'muyNuevas', 'huerfanas'] as const) {
+        const celda = result!.querySelector(`[data-stat="${clave}"]`);
+        if (celda) celda.textContent = r[clave].toLocaleString('es-MX');
+      }
+
+      const estado = sobran > 0
+        ? `Puedes liberar ${peso(bytes)}.`
+        : 'No hay nada que borrar por ahora.';
+      message!.textContent = [resumen, estado].filter(Boolean).join(' ');
+      deleteBtn!.textContent = `Borrar ${imagenes(sobran)}`;
+      deleteBtn!.hidden = sobran === 0;
+      result!.hidden = false;
+    }
+
+    checkBtn.addEventListener('click', () => revisar());
+
+    deleteBtn.addEventListener('click', async () => {
+      const ok = await Confirm.show({
+        title: `¿Borrar ${imagenes(sobran)}?`,
+        message: `Se liberan ${peso(bytes)}. Las imágenes no se pueden recuperar.`,
+        confirmText: 'Sí, borrar',
+        type: 'danger',
+      });
+      if (!ok) return;
+
+      const r = await correr('borrar');
+      if (!r) return;
+
+      const faltaron = r.huerfanas - r.borradas;
+      const resumen = `Se borraron ${imagenes(r.borradas)} (${peso(r.bytesLiberados)}).`;
+      if (faltaron > 0) Toast.warning(`Quedaron ${imagenes(faltaron)} sin borrar`);
+      else Toast.success('Listo, espacio liberado');
+      await revisar(resumen);
+    });
+  });
+</script>
