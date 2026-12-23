@@ -21,9 +21,10 @@ const { title = "Broquelizate", privada = false } = Astro.props;
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
+    <meta name="robots" content="noindex, follow" />
     <ClientRouter />
     {privada
-      ? <><meta name="robots" content="noindex" /><meta name="referrer" content="no-referrer" /></>
+      ? <meta name="referrer" content="no-referrer" />
       : <MetaPixel />}
 </head>
 
@@ -105,7 +106,7 @@ const { title = "Broquelizate", privada = false } = Astro.props;
     content: '';
     position: absolute;
     inset: 0;
-    background: url('/assets/tamara-login.jpg') center center / cover no-repeat;
+    background: url('/assets/tamara-login.webp') center center / cover no-repeat;
     filter: brightness(0.4) saturate(0.8);
   }
 

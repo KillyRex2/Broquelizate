@@ -3,11 +3,13 @@
 interface Props {
     images: string[];
     sliderId?: string;
+    /** Para el texto alternativo de las fotos. */
+    nombre?: string;
 }
 
 import { optimizeImage, IMG_WIDTH } from '@/utils/images';
 
-const { images, sliderId = 'main-slider' } = Astro.props;
+const { images, sliderId = 'main-slider', nombre } = Astro.props;
 
 const fullImages = images.map(image => {
     return image.startsWith('http')
@@ -25,8 +27,9 @@ const isSingle = fullImages.length <= 1;
                 <div class={`slide ${index === 0 ? 'active' : ''}`} data-index={index}>
                     <img
                         src={image}
-                        alt={`Producto ${index + 1}`}
+                        alt={nombre ? `${nombre}${index ? `, foto ${index + 1}` : ''}` : `Foto ${index + 1}`}
                         loading={index === 0 ? "eager" : "lazy"}
+                        fetchpriority={index === 0 ? "high" : undefined}
                         class="slide-image"
                         draggable="false"
                     />

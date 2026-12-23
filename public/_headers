@@ -1,0 +1,6 @@
+# Imágenes fijas del sitio. Por omisión Netlify pide revalidarlas en cada visita.
+# Si cambias una, súbela con otro nombre: quien ya la tenga la conserva 30 días.
+/assets/*
+  Cache-Control: public, max-age=2592000
+/images/*
+  Cache-Control: public, max-age=2592000

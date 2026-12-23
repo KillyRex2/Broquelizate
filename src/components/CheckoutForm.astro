@@ -156,8 +156,8 @@ const productsData = products.map(p => {
               <input id="card" type="radio" name="payment-method" class="payment-radio" />
               <div class="payment-option-content">
                 <div class="payment-option-main">
-                  <div class="payment-icons"><img src="https://readymadeui.com/images/visa.webp" alt="Visa" class="payment-brand" /><img src="https://readymadeui.com/images/master.webp" alt="Mastercard" class="payment-brand" /></div>
                   <span class="payment-label">Tarjeta de crédito/débito</span>
+                  <span class="mp-badge">Visa · Mastercard</span>
                 </div>
                 <div class="payment-check"><svg width="20" height="20" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg></div>
               </div>
@@ -165,7 +165,7 @@ const productsData = products.map(p => {
             <label class="payment-option">
               <input id="paypal" type="radio" name="payment-method" class="payment-radio" />
               <div class="payment-option-content">
-                <div class="payment-option-main"><img src="https://readymadeui.com/images/paypal.webp" alt="PayPal" class="payment-brand paypal" /><span class="payment-label">PayPal</span></div>
+                <div class="payment-option-main"><span class="payment-label">PayPal</span></div>
                 <div class="payment-check"><svg width="20" height="20" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg></div>
               </div>
             </label>
@@ -438,9 +438,6 @@ const productsData = products.map(p => {
 .payment-option-content:hover { background: rgba(255, 255, 255, 0.7); transform: translateY(-1px); }
 .payment-radio:checked + .payment-option-content { background: rgba(234, 179, 8, 0.18); box-shadow: var(--lg-thickness), 0 0 0 2px rgba(234, 179, 8, 0.5); }
 .payment-option-main { display: flex; align-items: center; gap: 14px; }
-.payment-icons { display: flex; gap: 8px; }
-.payment-brand { height: 24px; object-fit: contain; }
-.payment-brand.paypal { height: 20px; }
 .payment-label { font-size: 0.95rem; font-weight: 500; color: var(--txt); }
 .payment-check { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; color: transparent; transition: all 0.2s; }
 .payment-radio:checked + .payment-option-content .payment-check { color: var(--gold-deep); }

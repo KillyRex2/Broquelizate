@@ -30,13 +30,18 @@ const displayProducts = products.length > 0 ? products : [
 <section class="hero">
   <!-- FONDO CON IMAGEN COMPLETA Y VISIBLE -->
   <div class="hero-bg">
-    <img 
-      src="/assets/hero-bg-jewelry.jpg" 
-      alt="Joyería Broquelizate" 
-      class="hero-bg-image"
-      loading="eager"
-      fetchpriority="high"
-    />
+    <picture>
+      <source type="image/avif" srcset="/assets/hero-bg-jewelry-900.avif 900w, /assets/hero-bg-jewelry-1500.avif 1500w" sizes="100vw" />
+      <img
+        src="/assets/hero-bg-jewelry-900.webp"
+        alt=""
+        width="1500"
+        height="2000"
+        class="hero-bg-image"
+        loading="eager"
+        fetchpriority="high"
+      />
+    </picture>
     
     <!-- Overlay muy sutil -->
     <div class="hero-overlay"></div>
@@ -182,6 +187,9 @@ const displayProducts = products.length > 0 ? products : [
   }
 
   /* IMAGEN MÁS ALEJADA - sin zoom, centrada */
+  /* El <picture> no ocupa caja propia: la imagen se mide contra .hero-bg. */
+  .hero-bg picture { display: contents; }
+
   .hero-bg-image {
     position: absolute;
     width: 100%;
