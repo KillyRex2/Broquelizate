@@ -36,7 +36,8 @@ interface OrderDetails {
   customer: { name: string; email: string; phone?: string; };
   subtotal: number;
   total: number;
-  paymentStatus: string;
+  /** Sale del pedido guardado. 'pending' es un pago por confirmar (OXXO, SPEI). */
+  paymentStatus: 'paid' | 'pending' | 'failed';
   paymentMethod: string;
   trackingNumber?: string;
   carrier?: string;
@@ -44,6 +45,12 @@ interface OrderDetails {
   /** true = se ocultaron datos personales y artículos (ver utils/order-access). */
   vistaLimitada?: boolean;
 }
+
+/** Antes se escribía "Pagado" para cualquier pedido, también los pendientes. */
+const estadoDelPago = (estado: string | null | undefined): OrderDetails['paymentStatus'] =>
+  estado === 'cancelled' || estado === 'rejected' ? 'failed'
+  : estado === 'pending' ? 'pending'
+  : 'paid';
 
 let orderDetails: OrderDetails | null = null;
 let errorMessage: string | null = null;
@@ -66,20 +73,17 @@ const sessionId = Astro.url.searchParams.get('session_id');
 let orderIdParam = Astro.url.searchParams.get('order_id');
 
 // ── Retorno de Mercado Pago ──
-// MP regresa con external_reference, no con order_id. Se confirma el
-// pedido (idempotente: si el webhook ya lo hizo, no repite nada) y se
-// traduce a order_id para que el resto de la página funcione igual
-// que con Stripe o PayPal.
+// MP regresa con external_reference, no con order_id. Se le pregunta a
+// Mercado Pago por ese pago y, si es bueno, se confirma el pedido
+// (idempotente: si el webhook ya lo hizo, no repite nada). Después se
+// traduce a order_id para que el resto de la página funcione igual que con
+// Stripe o PayPal. El `status` de la URL no se usa: lo puede escribir
+// cualquiera (ver utils/mercadopago-retorno).
 const extRef = Astro.url.searchParams.get('external_reference');
 if (extRef && !orderIdParam) {
   try {
-    const mpStatus = Astro.url.searchParams.get('status');
-    const paymentId = Astro.url.searchParams.get('payment_id');
-
-    if (mpStatus === 'approved') {
-      const { confirmOrderByReference } = await import('@/utils/mercadopago-orders');
-      await confirmOrderByReference(extRef, paymentId ?? undefined);
-    }
+    const { confirmarRetornoDeMercadoPago } = await import('@/utils/mercadopago-retorno');
+    await confirmarRetornoDeMercadoPago(extRef, Astro.url.searchParams.get('payment_id'));
 
     const { db, eq, orders } = await import('astro:db');
     const [found] = await db
@@ -143,7 +147,7 @@ try {
               city: shippingData.city, state: shippingData.state, postalCode: shippingData.postalCode
             },
         customer: { name: orderData.customerName || shippingData.name || "Cliente", email: orderData.customerEmail, phone: shippingData.phone },
-        subtotal: orderData.subtotal, total: orderData.total, paymentStatus: "Pagado",
+        subtotal: orderData.subtotal, total: orderData.total, paymentStatus: estadoDelPago(orderData.status),
         paymentMethod: orderData.paymentMethod || 'Tarjeta',
         trackingNumber: orderData.trackingNumber, carrier: shippingInfo?.carrier || orderData.carrier
       };
@@ -184,7 +188,7 @@ try {
       date: formatDate(session.created * 1000, { year: 'numeric', month: 'long', day: 'numeric' }),
       products, shipping: { method: "Envío Estándar", cost: session.shipping_cost?.amount_total ? session.shipping_cost.amount_total / 100 : 0, address: sa?.line1 || "N/A", city: sa?.city || undefined, state: sa?.state || undefined, postalCode: sa?.postal_code || undefined },
       customer: { name: session.customer_details?.name || "Cliente", email: session.customer_details?.email || "N/A", phone: session.customer_details?.phone || undefined },
-      subtotal: total, total, paymentStatus: session.payment_status === "paid" ? "Pagado" : "Pendiente", paymentMethod: 'Tarjeta'
+      subtotal: total, total, paymentStatus: session.payment_status === "paid" ? "paid" : "pending", paymentMethod: 'Tarjeta'
     };
   } else { errorMessage = "No se encontró ID de sesión ni ID de pedido"; }
 
@@ -202,6 +206,23 @@ function getProductImage(product: NormalizedProduct): string {
   return 'https://placehold.co/100x100/1a1a2e/eab308?text=Sin+imagen';
 }
 
+const AVISO_PAGO = {
+  paid: {
+    titulo: '¡Pedido confirmado!',
+    texto: 'Gracias por tu compra. Tu pedido está siendo preparado.',
+  },
+  pending: {
+    titulo: 'Estamos esperando tu pago',
+    texto: 'Recibimos tu pedido. Si pagas en OXXO o por transferencia, puede tardar en reflejarse. Te avisamos por correo en cuanto se confirme.',
+  },
+  failed: {
+    titulo: 'Tu pago no se completó',
+    texto: 'Este pedido no se cobró. Puedes intentarlo de nuevo desde la tienda o escribirnos por WhatsApp.',
+  },
+} as const;
+const pagado = orderDetails?.paymentStatus === 'paid';
+const aviso = AVISO_PAGO[orderDetails?.paymentStatus ?? 'paid'];
+
 const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) || 0;
 ---
 
@@ -210,7 +231,7 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
     <div class="bg-decoration"><div class="glow glow-1"></div><div class="glow glow-2"></div><div class="grid-pattern"></div></div>
 
     <div class="os-container">
-      <CheckoutProgress current="completado" />
+      {(errorMessage || pagado) && <CheckoutProgress current="completado" />}
       {errorMessage ? (
         <div class="error-state">
           <div class="error-icon">
@@ -223,13 +244,15 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
       ) : orderDetails ? (
         <>
           {/* ═══ SUCCESS HERO ═══ */}
-          <div class="success-hero">
+          <div class:list={['success-hero', !pagado && 'hero-unpaid']}>
             <div class="success-checkmark">
-              <svg width="48" height="48" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" stroke="#22c55e" stroke-width="1.5"/><path stroke="#22c55e" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12.5l2.5 2.5 5-5"/></svg>
+              {pagado
+                ? <svg width="48" height="48" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" stroke="#22c55e" stroke-width="1.5"/><path stroke="#22c55e" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12.5l2.5 2.5 5-5"/></svg>
+                : <svg width="48" height="48" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" stroke="#b45309" stroke-width="1.5"/><path stroke="#b45309" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 7v5.5l3.5 2"/></svg>}
             </div>
             <div class="success-text">
-              <h1 class="success-title">¡Pedido confirmado!</h1>
-              <p class="success-subtitle">Gracias por tu compra. Tu pedido está siendo preparado.</p>
+              <h1 class="success-title">{aviso.titulo}</h1>
+              <p class="success-subtitle">{aviso.texto}</p>
             </div>
             <div class="order-id-card">
               <span class="order-id-label">Pedido</span>
@@ -282,7 +305,7 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
               </svg>
               <div>
-                <p class="aviso-titulo">Tu pedido está confirmado</p>
+                <p class="aviso-titulo">{pagado ? 'Tu pedido está confirmado' : aviso.titulo}</p>
                 <p class="aviso-texto">
                   Por seguridad, los datos de envío y el detalle de lo que compraste solo se
                   muestran durante las primeras horas desde la compra. Este enlace guarda tu
@@ -410,10 +433,17 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
                   <h2 class="card-title">Estado</h2>
                 </div>
                 <div class="status-timeline">
-                  <div class="status-step done">
-                    <div class="status-dot"><svg width="14" height="14" fill="none" stroke="#000" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg></div>
-                    <div class="status-info"><span class="status-name">Pago confirmado</span><span class="status-desc">{orderDetails.paymentMethod === 'card' ? 'Tarjeta' : orderDetails.paymentMethod === 'paypal' ? 'PayPal' : orderDetails.paymentMethod?.startsWith('mercadopago') ? 'Mercado Pago' : 'Pagado'}</span></div>
-                  </div>
+                  {pagado ? (
+                    <div class="status-step done">
+                      <div class="status-dot"><svg width="14" height="14" fill="none" stroke="#000" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg></div>
+                      <div class="status-info"><span class="status-name">Pago confirmado</span><span class="status-desc">{orderDetails.paymentMethod === 'card' ? 'Tarjeta' : orderDetails.paymentMethod === 'paypal' ? 'PayPal' : orderDetails.paymentMethod?.startsWith('mercadopago') ? 'Mercado Pago' : 'Pagado'}</span></div>
+                    </div>
+                  ) : (
+                    <div class="status-step active">
+                      <div class="status-dot pulse"></div>
+                      <div class="status-info"><span class="status-name">{aviso.titulo}</span></div>
+                    </div>
+                  )}
                   {orderDetails.trackingNumber ? (
                     <>
                       <div class="status-step done">
@@ -431,9 +461,9 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
                     </>
                   ) : (
                     <>
-                      <div class="status-step active">
-                        <div class="status-dot pulse"></div>
-                        <div class="status-info"><span class="status-name">Preparando pedido</span><span class="status-desc">Empaquetando con cuidado</span></div>
+                      <div class:list={['status-step', pagado ? 'active' : 'pending']}>
+                        <div class:list={['status-dot', pagado && 'pulse']}></div>
+                        <div class="status-info"><span class="status-name">Preparando pedido</span>{pagado && <span class="status-desc">Empaquetando con cuidado</span>}</div>
                       </div>
                       <div class="status-step pending">
                         <div class="status-dot"></div>
@@ -456,8 +486,9 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
                 </div>
                 <div class="actions-list">
                   {/* Sin el detalle de artículos el ticket saldría vacío con el
-                      total real, que confunde más de lo que ayuda. */}
-                  {!orderDetails.vistaLimitada && (
+                      total real, que confunde más de lo que ayuda. Y sin pago
+                      no hay ticket: es un comprobante de compra. */}
+                  {!orderDetails.vistaLimitada && pagado && (
                   <button id="download-invoice" class="action-btn">
                     <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                     <span>Descargar ticket</span>
@@ -610,6 +641,7 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
 
 /* ── Hero de exito ── */
 .success-hero { display: flex; align-items: center; gap: 20px; padding: 28px 32px; border-radius: var(--lg-radius); margin-bottom: 20px; background: rgba(34, 197, 94, 0.13); animation: fadeIn 0.5s ease-out; }
+.success-hero.hero-unpaid { background: rgba(234, 179, 8, 0.14); }
 .success-checkmark { flex-shrink: 0; animation: scaleIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .success-text { flex: 1; }
 .success-title { font-size: 1.6rem; font-weight: 900; color: var(--txt); letter-spacing: -0.03em; }
@@ -819,13 +851,16 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
    *    pedido y marca vistaLimitada. Ahí no hay nada que medir: la venta ya la
    *    contó el navegador del comprador, y mandarla otra vez atribuiría la
    *    conversión a una persona que no compró.
+   *
+   * 3. No se manda mientras el pago siga pendiente. Un voucher de OXXO sin
+   *    pagar no es una venta, y muchos no se pagan nunca.
    */
   function medirCompra() {
     try {
       const el = document.getElementById('order-details-data');
       if (!el) return;
       const od = JSON.parse(el.textContent || '{}');
-      if (od.vistaLimitada || !od.orderId || !Array.isArray(od.products) || !od.products.length) return;
+      if (od.vistaLimitada || od.paymentStatus !== 'paid' || !od.orderId || !Array.isArray(od.products) || !od.products.length) return;
       enviarCompraUnaVez(
         od.orderId,
         od.products.map((p: any) => ({ id: p.id, nombre: p.name, precio: p.price, cantidad: p.quantity })),
