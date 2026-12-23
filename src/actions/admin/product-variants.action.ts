@@ -2,8 +2,7 @@ import { defineAction } from 'astro:actions';
 import { db, eq, and, Product, ProductVariant, ProductVariantCombination, inArray, ProductImage } from 'astro:db';
 import { z } from 'astro:schema';
 import { v4 as UUID } from 'uuid';
-import { getSession } from 'auth-astro/server';
-import { assertAdmin } from '../_guard';
+import { assertAdmin, isAdminContext } from '../_guard';
 import type { 
   GroupedVariants 
 } from '@/interfaces/product-with-variants.interface';
@@ -457,11 +456,8 @@ export const deleteVariantGroup = defineAction({
     productId: z.string(),
     variantName: z.string()
   }),
-  handler: async ({ productId, variantName }, { request }) => {
-    const session = await getSession(request);
-    if (!session?.user) {
-      throw new Error('No autorizado');
-    }
+  handler: async ({ productId, variantName }, context) => {
+    assertAdmin(context); // 🔒 Solo admin
 
     try {
       const variants = await db
@@ -525,9 +521,8 @@ export const deleteVariantGroup = defineAction({
 export const generateVariantCombinations = defineAction({
   accept: 'json',
   input: z.string(),
-  handler: async (productId, { request }) => {
-    const session = await getSession(request);
-    if (!session?.user) throw new Error('Unauthorized');
+  handler: async (productId, context) => {
+    assertAdmin(context); // 🔒 Solo admin
 
     const [product] = await db.select().from(Product).where(eq(Product.id, productId));
     if (!product) throw new Error('Producto no encontrado');
@@ -567,10 +562,9 @@ export const updateCombinationStock = defineAction({
     combinationId: z.string(),
     newStock: z.number().min(0)
   }),
-  handler: async ({ combinationId, newStock }, { request }) => {
-    const session = await getSession(request);
-    if (!session?.user) throw new Error('Unauthorized');
-    
+  handler: async ({ combinationId, newStock }, context) => {
+    assertAdmin(context); // 🔒 Solo admin
+
     await db.update(ProductVariantCombination).set({ stock: newStock } as any).where(eq(ProductVariantCombination.id, combinationId));
     return { success: true, message: 'Stock actualizado' };
   }
@@ -661,9 +655,8 @@ export const uploadCombinationImage = defineAction({
         productId: z.string().min(1, "ID de producto requerido"),
         imageFile: z.instanceof(File).optional(),
     }),
-    handler: async (form, { request }) => {
-        const session = await getSession(request);
-        if (!session?.user) throw new Error('No autorizado');
+    handler: async (form, context) => {
+        assertAdmin(context); // 🔒 Solo admin
 
         try {
             const [combination] = await db
@@ -726,9 +719,8 @@ export const uploadCombinationImage = defineAction({
 export const deleteCombinationImage = defineAction({
     accept: 'json',
     input: z.string().min(1, "ID de combinación requerido"),
-    handler: async (combinationId, { request }) => {
-        const session = await getSession(request);
-        if (!session?.user) throw new Error('No autorizado');
+    handler: async (combinationId, context) => {
+        assertAdmin(context); // 🔒 Solo admin
 
         try {
             const allImages = await db
