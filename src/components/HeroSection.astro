@@ -113,7 +113,6 @@ const displayProducts = products.length > 0 ? products : [
           <a 
             href={`/products/${product.slug}`} 
             class="showcase-card"
-            style={`animation-delay: ${i * 0.15}s`}
           >
             <div class="card-image">
               <img 
@@ -306,7 +305,6 @@ const displayProducts = products.length > 0 ? products : [
   .hero-content {
     display: flex;
     flex-direction: column;
-    animation: slideInLeft 0.8s ease-out;
   }
 
   .content-wrapper {
@@ -475,7 +473,6 @@ const displayProducts = products.length > 0 ? products : [
     display: flex;
     flex-direction: column;
     gap: 16px;
-    animation: slideInRight 0.8s ease-out 0.2s both;
   }
 
   .showcase-label {
@@ -525,7 +522,6 @@ const displayProducts = products.length > 0 ? products : [
     overflow: hidden;
     text-decoration: none;
     transition: all 0.4s ease;
-    animation: fadeInUp 0.6s ease-out both;
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
   }
@@ -713,27 +709,15 @@ const displayProducts = products.length > 0 ? products : [
     }
   }
 
+  /* Con el dedo no hay "pasar por encima": al tocar, el velo y el levantamiento se
+     quedaban pegados mientras cargaba el producto. */
+  @media (hover: none) {
+    .card-hover { display: none; }
+    .showcase-card:hover,
+    .showcase-card:hover .card-image img { transform: none; }
+  }
+
   /* Animaciones */
-  @keyframes slideInLeft {
-    from { opacity: 0; transform: translateX(-50px); }
-    to { opacity: 1; transform: translateX(0); }
-  }
-
-  @keyframes slideInRight {
-    from { opacity: 0; transform: translateX(50px); }
-    to { opacity: 1; transform: translateX(0); }
-  }
-
-  @keyframes fadeInUp {
-    from { opacity: 0; transform: translateY(30px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
-  @keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-
   @keyframes pulse {
     0%, 100% { opacity: 1; transform: scale(1); }
     50% { opacity: 0.5; transform: scale(1.3); }

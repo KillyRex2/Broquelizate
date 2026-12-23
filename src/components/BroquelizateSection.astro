@@ -114,11 +114,10 @@ const mapsLink = 'https://maps.app.goo.gl/ZEHP2N6orCeNYXURA';
 
         <!-- Grid de estadísticas -->
         <div class="stats-grid">
-          {features.map((feature, index) => (
+          {features.map((feature) => (
             <BroquelizateCard
               title={feature.title}
               description={feature.description}
-              index={index}
             />
           ))}
         </div>
@@ -210,7 +209,6 @@ const mapsLink = 'https://maps.app.goo.gl/ZEHP2N6orCeNYXURA';
   /* Image Column */
   .image-column {
     position: relative;
-    animation: fadeInLeft 0.8s ease-out;
   }
 
   .image-link {
@@ -329,7 +327,6 @@ const mapsLink = 'https://maps.app.goo.gl/ZEHP2N6orCeNYXURA';
     position: relative;
     display: flex;
     justify-content: center;
-    animation: fadeInDown 0.6s ease-out;
   }
 
   .logo {
@@ -357,7 +354,6 @@ const mapsLink = 'https://maps.app.goo.gl/ZEHP2N6orCeNYXURA';
 
   /* Description */
   .description-box {
-    animation: fadeInUp 0.6s ease-out 0.2s both;
   }
 
   .description {
@@ -402,7 +398,6 @@ const mapsLink = 'https://maps.app.goo.gl/ZEHP2N6orCeNYXURA';
   .cta-buttons {
     display: flex;
     gap: 16px;
-    animation: fadeInUp 0.6s ease-out 0.6s both;
   }
 
   .btn-primary,
@@ -443,38 +438,8 @@ const mapsLink = 'https://maps.app.goo.gl/ZEHP2N6orCeNYXURA';
   }
 
   /* Animations */
-  @keyframes fadeInUp {
-    from {
-      opacity: 0;
-      transform: translateY(30px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
 
-  @keyframes fadeInDown {
-    from {
-      opacity: 0;
-      transform: translateY(-20px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
 
-  @keyframes fadeInLeft {
-    from {
-      opacity: 0;
-      transform: translateX(-40px);
-    }
-    to {
-      opacity: 1;
-      transform: translateX(0);
-    }
-  }
 
   /* Responsive */
   @media (max-width: 1024px) {

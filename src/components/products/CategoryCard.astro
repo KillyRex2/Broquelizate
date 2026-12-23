@@ -8,7 +8,6 @@ interface Props {
   link: string;
   icon?: string;
   count?: number;
-  index?: number;
 }
 
 const { 
@@ -17,15 +16,13 @@ const {
   image, 
   link, 
   icon = "✨", 
-  count = 20,
-  index = 0 
+  count = 20
 } = Astro.props;
 ---
 
 <a 
   href={link} 
   class="category-card"
-  style={`--delay: ${index * 0.1}s`}
 >
   <!-- Imagen de fondo -->
   <div class="card-image">
@@ -64,7 +61,6 @@ const {
     overflow: hidden;
     text-decoration: none;
     display: block;
-    animation: fadeInUp 0.6s ease-out var(--delay, 0s) both;
     transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
@@ -213,16 +209,6 @@ const {
     opacity: 1;
   }
 
-  @keyframes fadeInUp {
-    from {
-      opacity: 0;
-      transform: translateY(30px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
 
   /* Responsive */
   @media (max-width: 768px) {

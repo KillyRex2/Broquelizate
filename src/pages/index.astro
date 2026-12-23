@@ -52,6 +52,17 @@ const heroProducts = heroRows.map(p => {
   title="Broquelizate | Joyería y piercings en Gómez Palacio, Durango"
   jsonLd={datosDeLaTienda()}
 >
+  {/* La foto de portada se pide antes que nada: es lo primero que se ve. */}
+  <link
+    slot="head"
+    rel="preload"
+    as="image"
+    type="image/avif"
+    imagesrcset="/assets/hero-bg-jewelry-900.avif 900w, /assets/hero-bg-jewelry-1500.avif 1500w"
+    imagesizes="100vw"
+    fetchpriority="high"
+  />
+
   <main class="w-full">
     <HeroSection products={heroProducts} />
     <HomeCollections collections={carousels} />
@@ -68,20 +79,10 @@ const heroProducts = heroRows.map(p => {
 <style is:global>
   /* ===== Scroll reveal — estilo joyería (dark/gold) ===== */
 
-  /* Solo se ocultan las secciones que están FUERA del viewport inicial.
-     La clase la agrega el JS, así que sin JS todo es visible. */
+  /* Solo se anima la línea dorada. Antes cada sección entraba desde transparente:
+     al bajar rápido en el celular se veía un hueco gris del tamaño de la pantalla. */
   .reveal {
     position: relative;
-    opacity: 0;
-    transform: translateY(26px);
-    transition:
-      opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1),
-      transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .reveal.reveal-visible {
-    opacity: 1;
-    transform: translateY(0);
   }
 
   /* Línea dorada que se "dibuja" al entrar cada sección */

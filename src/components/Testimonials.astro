@@ -116,10 +116,9 @@ const yearsExperience = new Date().getFullYear() - 2017;
 
     <!-- Testimonials Grid -->
     <div class="testimonials-grid">
-      {clients.map((client, index) => (
+      {clients.map((client) => (
         <TestimonialCard 
           {...client}
-          index={index}
         />
       ))}
     </div>
@@ -244,7 +243,6 @@ const yearsExperience = new Date().getFullYear() - 2017;
     text-transform: uppercase;
     letter-spacing: 1.5px;
     margin-bottom: 20px;
-    animation: fadeInDown 0.6s ease-out;
   }
 
   .section-title {
@@ -252,7 +250,6 @@ const yearsExperience = new Date().getFullYear() - 2017;
     font-weight: 800;
     color: #111;
     margin-bottom: 16px;
-    animation: fadeInUp 0.6s ease-out 0.1s both;
   }
 
   .gradient-text {
@@ -268,7 +265,6 @@ const yearsExperience = new Date().getFullYear() - 2017;
     max-width: 500px;
     margin: 0 auto;
     line-height: 1.7;
-    animation: fadeInUp 0.6s ease-out 0.2s both;
   }
 
   /* Stats Bar */
@@ -283,7 +279,6 @@ const yearsExperience = new Date().getFullYear() - 2017;
     border-radius: 16px;
     margin-bottom: 50px;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
-    animation: fadeInUp 0.6s ease-out 0.3s both;
   }
 
   .stat-item {
@@ -333,7 +328,6 @@ const yearsExperience = new Date().getFullYear() - 2017;
     background: linear-gradient(135deg, #111 0%, #1a1a1a 100%);
     border-radius: 24px;
     overflow: hidden;
-    animation: fadeInUp 0.6s ease-out 0.8s both;
   }
 
   .cta-content {
@@ -428,27 +422,7 @@ const yearsExperience = new Date().getFullYear() - 2017;
   }
 
   /* Animations */
-  @keyframes fadeInUp {
-    from {
-      opacity: 0;
-      transform: translateY(30px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
 
-  @keyframes fadeInDown {
-    from {
-      opacity: 0;
-      transform: translateY(-20px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
 
   /* Responsive */
   @media (max-width: 1024px) {

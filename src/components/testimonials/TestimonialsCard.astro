@@ -7,10 +7,9 @@ export interface Props {
   testimonial: string;
   imageUrl?: string;
   rating: number;
-  index?: number;
 }
 
-const { name, since, testimonial, imageUrl, rating, index = 0 } = Astro.props;
+const { name, since, testimonial, imageUrl, rating } = Astro.props;
 
 const stars = Array.from({ length: 5 }, (_, i) => i < rating);
 
@@ -23,7 +22,6 @@ const yearsAsClient = new Date().getFullYear() - since;
 
 <article 
   class="testimonial-card"
-  style={`--delay: ${index * 0.1}s`}
 >
   <!-- Quote icon -->
   <div class="quote-icon">
@@ -86,7 +84,6 @@ const yearsAsClient = new Date().getFullYear() - since;
     flex-direction: column;
     gap: 20px;
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-    animation: fadeInUp 0.6s ease-out var(--delay, 0s) both;
     overflow: hidden;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
   }
@@ -257,16 +254,6 @@ const yearsAsClient = new Date().getFullYear() - since;
   }
 
   /* Animations */
-  @keyframes fadeInUp {
-    from {
-      opacity: 0;
-      transform: translateY(30px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
 
   /* Responsive */
   @media (max-width: 768px) {
