@@ -1,5 +1,5 @@
 import Stripe from 'stripe';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { db, eq, order_items, orders } from 'astro:db';
 import type { CheckoutQuote } from '@/utils/checkout';
 import {
@@ -43,7 +43,7 @@ async function empezar(metodo: 'card' | 'paypal' = 'card', minutos = 0) {
   return { referencia, paymentId, orderId };
 }
 
-let stripeDice: ReturnType<typeof vi.spyOn>, paypalDice: ReturnType<typeof vi.spyOn>, anular: ReturnType<typeof vi.spyOn>;
+let stripeDice: MockInstance<typeof pagosStripe.consultar>, paypalDice: MockInstance<typeof pagosPaypal.consultar>, anular: MockInstance<typeof pagosStripe.anular>;
 beforeEach(async () => {
   await resetDb();
   correos.mockReset();
