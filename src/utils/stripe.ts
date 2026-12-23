@@ -4,10 +4,14 @@
 import Stripe from 'stripe';
 import type { PagoConsultado } from './cobros';
 
-/** null si falta la llave: quien llama decide qué contestar. */
+/**
+ * null si falta la llave: quien llama decide qué contestar.
+ *
+ * La versión de la API va fija: actualizar el paquete no cambia cómo contesta Stripe.
+ */
 export function getStripe(): Stripe | null {
   const secret = import.meta.env.STRIPE_SECRET_KEY;
-  return secret ? new Stripe(secret, { apiVersion: '2025-04-30.basil', timeout: 8000 }) : null;
+  return secret ? new Stripe(secret, { apiVersion: '2025-04-30.basil' as Stripe.LatestApiVersion, timeout: 8000 }) : null;
 }
 
 const exigirStripe = (): Stripe => {
