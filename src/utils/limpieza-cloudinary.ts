@@ -40,20 +40,7 @@ import { v2 as cloudinary } from 'cloudinary';
 import { db, order_items } from 'astro:db';
 import { CARPETA_PERSONALIZACION, publicIdDesdeUrl } from './subida-publica';
 import { CART_IMAGE_GRACE_DAYS } from './cart-lifetime';
-
-/**
- * Configurar al importar haría que cargar este archivo exigiera las variables
- * de entorno aunque solo se use una función pura. Solo lo llama lo que de
- * verdad habla con Cloudinary.
- */
-function configurar() {
-  const env: any = (import.meta as any)?.env ?? {};
-  cloudinary.config({
-    cloud_name: env.CLOUDINARY_CLOUD_NAME,
-    api_key: env.CLOUDINARY_API_KEY,
-    api_secret: env.CLOUDINARY_API_SECRET,
-  });
-}
+import { configurarCloudinary } from './cloudinary-config';
 
 /**
  * Sale de lo que dura el carrito (ver cart-lifetime). Eran siete días contra
@@ -170,7 +157,7 @@ async function idsUsadosEnPedidos(): Promise<Set<string>> {
 }
 
 async function listarCarpeta(): Promise<RecursoCloudinary[]> {
-  configurar();
+  configurarCloudinary();
   const todos: RecursoCloudinary[] = [];
   let cursor: string | undefined;
   // Tope de seguridad: 20 páginas de 500 son 10 000 imágenes. Más que eso y el
@@ -227,7 +214,7 @@ export async function limpiar(
   let borradas = 0;
   let bytesLiberados = 0;
   if (modo === 'borrar' && decision.aBorrar.length) {
-    configurar();
+    configurarCloudinary();
     const peso = new Map(decision.aBorrar.map((r) => [r.public_id, Number(r.bytes) || 0]));
     // De 100 en 100, que es el tope de delete_resources.
     for (let i = 0; i < decision.aBorrar.length; i += 100) {

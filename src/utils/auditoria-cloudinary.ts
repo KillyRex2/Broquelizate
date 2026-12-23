@@ -46,24 +46,7 @@ import {
 } from 'astro:db';
 import { idsEnTexto, type RecursoCloudinary } from './limpieza-cloudinary';
 import { CART_IMAGE_GRACE_DAYS } from './cart-lifetime';
-
-/**
- * La configuración va aquí dentro y no en el cuerpo del módulo a propósito.
- *
- * Configurar al importar significa que cargar este archivo ya exige las
- * variables de entorno, aunque solo se quiera usar una función pura. Rompe las
- * pruebas y rompe cualquier script que lo importe de paso, con un error que no
- * explica nada ("Cannot read properties of undefined"). Solo lo llama lo que
- * de verdad habla con Cloudinary.
- */
-function configurar() {
-  const env: any = (import.meta as any)?.env ?? {};
-  cloudinary.config({
-    cloud_name: env.CLOUDINARY_CLOUD_NAME,
-    api_key: env.CLOUDINARY_API_KEY,
-    api_secret: env.CLOUDINARY_API_SECRET,
-  });
-}
+import { configurarCloudinary } from './cloudinary-config';
 
 /**
  * Identificadores que no se tocan nunca, pase lo que pase con el escaneo.
@@ -202,7 +185,7 @@ export async function idsReferenciados(): Promise<{ ids: Set<string>; porTabla: 
 
 /** Todo lo que hay en Cloudinary, no solo una carpeta. */
 export async function listarTodo(): Promise<RecursoCloudinary[]> {
-  configurar();
+  configurarCloudinary();
   const todos: RecursoCloudinary[] = [];
   let cursor: string | undefined;
   for (let pagina = 0; pagina < 40; pagina++) {
@@ -278,7 +261,7 @@ export async function auditar(
     };
   }
 
-  configurar();
+  configurarCloudinary();
   let borradas = 0;
   for (let i = 0; i < c.candidatas.length; i += 100) {
     const lote = c.candidatas.slice(i, i + 100).map((x) => x.public_id);
