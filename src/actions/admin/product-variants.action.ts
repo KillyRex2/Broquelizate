@@ -226,12 +226,13 @@ export const getGroupedProductVariants = defineAction({
         return { hasVariants: false, groupedVariants: {}, combinations: [], combinationImages: {} };
       }
 
-      const variants = await db.select().from(ProductVariant).where(eq(ProductVariant.productId, productId));
-      const combinations = await db.select().from(ProductVariantCombination).where(and(eq(ProductVariantCombination.productId, productId), eq(ProductVariantCombination.isActive, true)));
+      // Las tres a la vez: ninguna depende de otra y la ficha espera a todas.
+      const [variants, combinations, allImages] = await Promise.all([
+        db.select().from(ProductVariant).where(eq(ProductVariant.productId, productId)),
+        db.select().from(ProductVariantCombination).where(and(eq(ProductVariantCombination.productId, productId), eq(ProductVariantCombination.isActive, true))),
+        db.select().from(ProductImage).where(eq(ProductImage.productId, productId)),
+      ]);
 
-      // ✅ NUEVO: Obtener imágenes de combinaciones
-      const allImages = await db.select().from(ProductImage).where(eq(ProductImage.productId, productId));
-      
       const combinationImages: Record<string, { id: string; image: string }> = {};
       allImages.forEach(img => {
         const comboId = img.combinationId;
@@ -243,8 +244,6 @@ export const getGroupedProductVariants = defineAction({
         }
       });
       
-      console.log('Combination images found:', Object.keys(combinationImages).length, combinationImages);
-
       const groupedVariants: GroupedVariants = {};
       variants.forEach(variant => {
         if (!groupedVariants[variant.variantName]) {
