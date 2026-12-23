@@ -4,6 +4,7 @@ import { CartCookiesClient, CartFullError } from "@/utils/cart-cookies";
 import { Toast } from "@/utils/alerts";
 import { itemsInCart } from "@/store/cart.store";
 import { useState, useMemo, useCallback } from "react";
+import { navigate } from "astro:transitions/client";
 import { FaEye, FaShoppingCart, FaCheck, FaTimes } from "react-icons/fa";
 import { HiSparkles } from "react-icons/hi2";
 import "./ProductCard.css";
@@ -33,9 +34,10 @@ export const ProductCard = ({ product, index = 0 }: Props) => {
       ),
     [product.images]
   );
-  const [segunda, setSegunda] = useState(false);
-  const currentImage = (segunda && images[1]) || images[0] || "";
+  // Solo con mouse. El iPhone toma el toque como "pasar por encima": la foto se
+  // cambiaba por la segunda justo antes de entrar al producto.
   const [isHovered, setIsHovered] = useState(false);
+  const currentImage = (isHovered && images[1]) || images[0] || "";
   const [addedToCart, setAddedToCart] = useState(false);
 
   const handleAddToCart = useCallback(
@@ -45,7 +47,7 @@ export const ProductCard = ({ product, index = 0 }: Props) => {
 
       // Si tiene variantes, redirigir al detalle para elegir
       if (product.hasVariants) {
-        window.location.href = `/products/${product.slug}`;
+        navigate(`/products/${product.slug}`);
         return;
       }
 
@@ -86,8 +88,8 @@ export const ProductCard = ({ product, index = 0 }: Props) => {
   return (
     <article
       className="product-card"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+      onPointerEnter={(e) => e.pointerType === "mouse" && setIsHovered(true)}
+      onPointerLeave={() => setIsHovered(false)}
     >
       {/* Image Container */}
       <a
@@ -104,8 +106,6 @@ export const ProductCard = ({ product, index = 0 }: Props) => {
           loading={index < 4 ? "eager" : "lazy"}
           fetchPriority={index < 2 ? "high" : undefined}
           decoding="async"
-          onMouseEnter={() => setSegunda(true)}
-          onMouseLeave={() => setSegunda(false)}
         />
 
         {/* Hover overlay */}

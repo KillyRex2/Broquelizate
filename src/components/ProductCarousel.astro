@@ -1,10 +1,6 @@
 ---
 // src/components/ProductCarousel.astro
-// Carrusel reutilizable con entrada animada.
-//
-// La animación se dispara con IntersectionObserver, no con
-// animation-delay a secas: si no, las tarjetas de los carruseles
-// de abajo terminan su animación antes de que nadie las vea.
+// Carrusel de productos reutilizable.
 
 import { Formatter } from '@/utils';
 import { optimizeImage, IMG_WIDTH } from '@/utils/images';
@@ -52,8 +48,8 @@ const { title, href = '/products', linkText = 'Ver colección', products = [] } 
       </div>
 
       <div class="pc-track" tabindex="0">
-        {products.map((p, i) => (
-          <a href={`/products/${p.slug}`} class="pc-card" style={`--i:${Math.min(i, 7)}`}>
+        {products.map((p) => (
+          <a href={`/products/${p.slug}`} class="pc-card">
             <div class="pc-image-wrap">
               <img src={optimizeImage(p.image, IMG_WIDTH.card)} alt={p.name} class="pc-image" loading="lazy" decoding="async" />
               {p.hoverImage && (
@@ -153,7 +149,11 @@ const { title, href = '/products', linkText = 'Ver colección', products = [] } 
     transition: opacity 0.45s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
     pointer-events: none;
   }
-  .pc-card:hover .pc-image-hover { opacity: 1; transform: scale(1.05); }
+  /* Solo con mouse. El iPhone toma el toque como "pasar por encima": la foto se
+     cambiaba por la segunda justo antes de entrar al producto. */
+  @media (hover: hover) {
+    .pc-card:hover .pc-image-hover { opacity: 1; transform: scale(1.05); }
+  }
 
   .pc-badge {
     position: absolute;
@@ -179,40 +179,9 @@ const { title, href = '/products', linkText = 'Ver colección', products = [] } 
   .pc-price { font-size: 1.05rem; font-weight: 800; color: #111; letter-spacing: -0.01em; }
   .pc-old-price { font-size: 0.85rem; color: #aaa; text-decoration: line-through; }
 
-  /* ── Animación de entrada ──
-     El estado oculto SOLO existe cuando el JS agrega .pc-anim.
-     Sin JS todo se ve normal desde el primer paint.              */
-  .pc-section.pc-anim .pc-header,
-  .pc-section.pc-anim .pc-card {
-    opacity: 0;
-    transform: translateY(26px);
-    transition:
-      opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
-      transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .pc-section.pc-anim .pc-card {
-    /* Escalonado: cada tarjeta entra 70ms después de la anterior */
-    transition-delay: calc(140ms + var(--i, 0) * 70ms);
-  }
-
-  .pc-section.pc-anim.pc-in .pc-header,
-  .pc-section.pc-anim.pc-in .pc-card {
-    opacity: 1;
-    transform: translateY(0);
-  }
-
-  .pc-section.pc-anim.pc-in .pc-heading::after { width: 72px; }
-
   @media (prefers-reduced-motion: reduce) {
     .pc-track { scroll-behavior: auto; }
     .pc-image, .pc-image-hover, .pc-image-wrap, .pc-arrow { transition: none; }
-    .pc-section.pc-anim .pc-header,
-    .pc-section.pc-anim .pc-card {
-      opacity: 1;
-      transform: none;
-      transition: none;
-    }
     .pc-heading::after { transition: none; width: 72px; }
   }
 
@@ -222,8 +191,6 @@ const { title, href = '/products', linkText = 'Ver colección', products = [] } 
     .pc-header { flex-direction: row; align-items: flex-end; }
     .pc-card { width: 66vw; }
     .pc-arrows { display: none; }
-    /* En móvil se ven 1.5 tarjetas: escalonar de más se siente lento */
-    .pc-section.pc-anim .pc-card { transition-delay: calc(120ms + min(var(--i, 0), 2) * 90ms); }
   }
 </style>
 
@@ -256,33 +223,6 @@ const { title, href = '/products', linkText = 'Ver colección', products = [] } 
       track.addEventListener('scroll', updateArrows, { passive: true });
       window.addEventListener('resize', updateArrows, { passive: true });
       updateArrows();
-
-      // ── Animación de entrada ──
-      // Sin IntersectionObserver no se oculta nada.
-      if (!('IntersectionObserver' in window)) return;
-
-      const rect = section.getBoundingClientRect();
-      const alreadyVisible = rect.top < window.innerHeight && rect.bottom > 0;
-
-      // Lo que ya está en pantalla al cargar no se anima:
-      // ocultarlo para revelarlo de inmediato solo produce parpadeo.
-      if (alreadyVisible) return;
-
-      section.classList.add('pc-anim');
-
-      const observer = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (entry.isIntersecting) {
-              (entry.target as HTMLElement).classList.add('pc-in');
-              observer.unobserve(entry.target);
-            }
-          }
-        },
-        { threshold: 0, rootMargin: '0px 0px -60px 0px' }
-      );
-
-      observer.observe(section);
     });
   }
 
