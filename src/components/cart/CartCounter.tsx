@@ -9,8 +9,7 @@ export const CartCounter = () => {
 
     useEffect(() => {
         setIsClient(true); // Marca que estamos en el cliente
-        const cart = CartCookiesClient.getCart();
-        itemsInCart.set(cart.length);
+        itemsInCart.set(CartCookiesClient.getTotalItems());
     }, []);
 
     // Evitar renderizar el contador en el servidor

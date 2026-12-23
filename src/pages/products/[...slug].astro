@@ -1021,7 +1021,7 @@ let relatedProducts: any[] = [];
 <script>
   import { itemsInCart } from "@/store";
   import { navigate } from "astro:transitions/client";
-  import { CartCookiesClient } from "../../utils/cart-cookies";
+  import { CartCookiesClient, CartFullError } from "../../utils/cart-cookies";
   import { actions } from "astro:actions";
   import { enviarEventoMeta, cargaViewContent, cargaAddToCart } from "@/utils/meta-pixel";
 
@@ -1289,6 +1289,14 @@ let relatedProducts: any[] = [];
         showMessage('Por favor, selecciona todas las opciones de variante.', 'error');
         return;
       }
+
+      // La personalización sabe si le falta algo; aquí solo se le pregunta.
+      const revision = { error: null as string | null };
+      custSection?.dispatchEvent(new CustomEvent('cust:validate', { detail: revision }));
+      if (revision.error) {
+        showMessage(revision.error, 'error');
+        return;
+      }
       
       isAddingToCart = true;
       addBtn.disabled = true;
@@ -1310,24 +1318,6 @@ let relatedProducts: any[] = [];
         if (hasVariants && currentCombination) {
           if (currentCombination.id) cartItem.combinationId = currentCombination.id;
           if (currentCombination.variantId) cartItem.variantId = currentCombination.variantId;
-          cartItem.variantName = currentCombination.combinationName || 
-            Object.entries(selectedVariants)
-              .map(([name, id]) => {
-                const btn = document.querySelector(`[data-variant-id="${id}"]`) as HTMLElement;
-                return btn ? `${name}: ${btn.dataset.variantValue}` : '';
-              })
-              .filter(Boolean)
-              .join(' / ');
-          
-          if (currentCombination.sku) {
-            cartItem.variantSku = currentCombination.sku;
-          }
-          
-          cartItem.variantPrice = currentCombination.price;
-          
-          if (currentCombination.price && currentCombination.price !== basePrice) {
-            cartItem.variantPriceAdjustment = currentCombination.price - basePrice;
-          }
         }
 
         // ✅ Agregar datos de personalización si existen
@@ -1339,22 +1329,12 @@ let relatedProducts: any[] = [];
             const custValues = JSON.parse(custValuesJson);
             if (Array.isArray(custValues) && custValues.length > 0) {
               cartItem.customizationValues = custValues;
-              
-              // Backward compat: si hay un campo de imagen, llenar engraving también
-              const imageValue = custValues.find((v: any) => v.type === 'image');
-              if (imageValue) {
-                cartItem.engraving = {
-                  id: imageValue.fieldId,
-                  imageUrl: imageValue.value,
-                  notes: custValues.filter((v: any) => v.type === 'text').map((v: any) => `${v.label}: ${v.value}`).join(', '),
-                };
-              }
             }
           } catch {}
         }
         
         // Añadir al carrito
-        CartCookiesClient.addItem(cartItem);
+        CartCookiesClient.addItem(cartItem, hasVariants && currentCombination ? currentCombination.stock : baseStock);
         itemsInCart.set(CartCookiesClient.getTotalItems());
 
         // AddToCart para Meta. Después de que el carrito ya se guardó: si lo
@@ -1384,7 +1364,7 @@ let relatedProducts: any[] = [];
         
       } catch (error) {
         console.error('Error al añadir al carrito:', error);
-        showMessage('Error al añadir el producto', 'error');
+        showMessage(error instanceof CartFullError ? error.message : 'Error al añadir el producto', 'error');
         
         isAddingToCart = false;
         addBtn.disabled = false;

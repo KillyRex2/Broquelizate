@@ -2,6 +2,13 @@
 
 import type { CustomizationValue } from "@/utils/customization";
 
+/**
+ * Lo que la clienta eligió, tal como viaja en la cookie: qué campo y qué valor.
+ * La etiqueta y el tipo los pone el servidor desde el producto.
+ */
+export type CartCustomizationValue =
+    Pick<CustomizationValue, 'fieldId' | 'value'> & Partial<CustomizationValue>;
+
 export interface CartItem {
     productId: string;
     quantity: number;
@@ -9,23 +16,18 @@ export interface CartItem {
     // Campos opcionales para variantes
     variantId?: string;
     combinationId?: string;
+    /** Solo en carritos anteriores a cart-codec, para reconocer la variante. */
     variantName?: string;
-    variantSku?: string;
-    variantPriceAdjustment?: number;
-    variantPrice?: number;
 
-    // ✅ NUEVO: Valores de personalización del cliente
-    customizationValues?: CustomizationValue[];
-
-    // ⚠️ DEPRECADO: Mantener durante la transición
-    engraving?: {
-        id: string;
-        imageUrl: string;
-        notes: string;
-    };
+    customizationValues?: CartCustomizationValue[];
 }
 
 export interface CartProductItem {
+    /** Identifica el renglón (ver utils/cart-codec). */
+    lineId: string;
+    /** Por qué no se puede comprar, en palabras para la clienta. Sin esto, sí se puede. */
+    unavailable?: string;
+
     // Información básica del producto
     productId: string;
     name: string;

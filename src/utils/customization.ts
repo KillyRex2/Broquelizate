@@ -193,6 +193,32 @@ export function parseCustomizationData(raw: string | null | undefined): Customiz
 }
 
 /**
+ * Completa lo que viene en la cookie del carrito —campo y valor— con la etiqueta
+ * y el tipo que el producto tiene hoy. Si el campo ya no existe se conserva lo
+ * que escribió la clienta: perderlo en silencio es peor que una etiqueta genérica.
+ *
+ * Sale en el orden de la ficha, no en el que se fueron llenando los campos.
+ */
+export function hydrateCustomization(
+  fields: CustomizationField[],
+  values: Array<Pick<CustomizationValue, 'fieldId' | 'value'> & Partial<CustomizationValue>> | undefined
+): CustomizationValue[] {
+  const posicion = (id: string) => {
+    const i = fields.findIndex(f => f.id === id);
+    return i === -1 ? fields.length : i;
+  };
+  return [...(values ?? [])].sort((a, b) => posicion(a.fieldId) - posicion(b.fieldId)).map(v => {
+    const field = fields.find(f => f.id === v.fieldId);
+    return {
+      fieldId: v.fieldId,
+      label: field?.label ?? v.label ?? 'Personalización',
+      type: field?.type ?? v.type ?? 'text',
+      value: String(v.value),
+    };
+  });
+}
+
+/**
  * Verifica si un producto tiene personalización habilitada.
  */
 export function hasCustomization(raw: string | null | undefined): boolean {
@@ -288,11 +314,17 @@ export function validateCustomizationValues(
     if (!value || !value.value.trim()) continue;
 
     switch (field.type) {
-      case 'text':
-        if (field.maxLength && value.value.length > field.maxLength) {
+      case 'text': {
+        // Con un texto por pieza llegan todos juntos ("Pieza 1: Ana | Pieza 2:
+        // Luis") y el máximo es de cada uno, no de la suma.
+        const textos = field.perPiece
+          ? value.value.split(' | ').map(t => t.replace(/^Pieza \d+: /, ''))
+          : [value.value];
+        if (field.maxLength && textos.some(t => t.length > field.maxLength!)) {
           errors.push(`"${field.label}" excede el máximo de ${field.maxLength} caracteres`);
         }
         break;
+      }
       case 'select':
         if (field.options && !field.options.includes(value.value)) {
           errors.push(`"${field.label}" tiene una opción inválida`);

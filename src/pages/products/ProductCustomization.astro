@@ -571,7 +571,7 @@ fields.filter(f => f.type === 'select' && f.options).forEach(f => {
 <script>
   import { actions } from "astro:actions";
   import type { CustomizationField, CustomizationValue } from "@/utils/customization";
-  import { findPiecesFields, piecesFieldForText, piecesConfig } from "@/utils/customization";
+  import { findPiecesFields, piecesFieldForText, piecesConfig, validateCustomizationValues } from "@/utils/customization";
   import { achicarFoto } from "@/utils/image-resize";
 
   function setupCustomization(): void {
@@ -630,7 +630,44 @@ fields.filter(f => f.type === 'select' && f.options).forEach(f => {
     function syncValues(): void {
       const arr = Object.values(values).filter(v => v.value.trim() !== '');
       valuesInput.value = JSON.stringify(arr);
+      if (erroresVisibles) pintarErrores();
     }
+
+    // --- Validación ---
+    // La ficha la pide antes de agregar al carrito. El aviso decía que los campos
+    // con * son obligatorios y nadie lo revisaba: el pedido llegaba sin el nombre
+    // que había que grabar.
+    let erroresVisibles = false;
+
+    /** Muestra el error de cada campo y devuelve el primero que lo tiene. */
+    function pintarErrores(): HTMLElement | null {
+      let primero: HTMLElement | null = null;
+      for (const field of fields) {
+        const [mensaje] = validateCustomizationValues([field], Object.values(values));
+        const errorEl = section!.querySelector<HTMLElement>(`[data-error-for="${field.id}"]`);
+        if (errorEl) {
+          errorEl.textContent = mensaje ?? '';
+          errorEl.classList.toggle('hidden', !mensaje);
+        }
+        if (mensaje) primero ??= section!.querySelector<HTMLElement>(`.cust-field[data-field-id="${field.id}"]`);
+      }
+      return primero;
+    }
+
+    section!.addEventListener('cust:validate', (e) => {
+      if (!toggleCheck.checked) return;
+      const detail = (e as CustomEvent<{ error: string | null }>).detail;
+      if (isUploading) {
+        detail.error = 'Espera a que termine de subir tu imagen.';
+        return;
+      }
+      erroresVisibles = true;
+      const campo = pintarErrores();
+      if (campo) {
+        detail.error = 'Completa los campos obligatorios de tu personalización.';
+        campo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
 
     // --- TEXT FIELDS ---
     document.querySelectorAll('.cust-text-input:not(.cust-piece-input)').forEach(input => {
