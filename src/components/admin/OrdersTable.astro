@@ -12,9 +12,10 @@
 // Ahora: filtros por estado de envío, búsqueda, paginación de 25 y columnas
 // explícitas. Todas las consultas pegan a los índices creados en Turso
 // (idx_orders_created, idx_orders_status, idx_order_items_order).
-import { db, orders, order_items, Client, count, inArray, desc, sql } from 'astro:db';
+import { db, orders, order_items, Client, count, eq, inArray, notInArray, desc, sql } from 'astro:db';
 import { unaccentSqlExpr, likePattern } from '@/utils/search';
 import { formatDate } from '@/utils/datetime';
+import { NO_ES_VENTA, estaSinPagar, etiquetaDeEstado } from '@/utils/order-status';
 
 const PER_PAGE = 25;
 
@@ -38,7 +39,10 @@ const POS_METHODS = ['Efectivo', 'Débito', 'Crédito', 'Venta a crédito', 'mer
 const POS_IN = sql.raw(POS_METHODS.map(m => `'${m.replace(/'/g, "''")}'`).join(', '));
 
 const C = {
-  vivo:     sql`${orders.status} <> 'cancelled'`,
+  // Pagado. Era "distinto de cancelado", así que un pedido sin pagar salía en
+  // "Por enviar" con su botón de generar guía, igual que una venta de verdad.
+  vivo:     notInArray(orders.status, NO_ES_VENTA),
+  sinPagar: eq(orders.status, 'pending'),
   conGuia:  sql`COALESCE(${orders.trackingNumber}, '') <> ''`,
   sinGuia:  sql`COALESCE(${orders.trackingNumber}, '') = ''`,
   tienda:   sql`COALESCE(${orders.deliveryMethod}, 'delivery') = 'pickup'`,
@@ -52,6 +56,7 @@ const VIEWS = {
   'en-camino':  sql`${C.vivo} AND ${C.conGuia}`,
   'mostrador':  sql`${C.vivo} AND ${C.pos} AND ${C.sinGuia}`,
   'tienda':     sql`${C.vivo} AND ${C.tienda} AND ${C.web}`,
+  'sin-pagar':  C.sinPagar,
   'todos':      null,
 } as const;
 
@@ -83,6 +88,7 @@ const [tallies] = await db
     enCamino:  sql<number>`SUM(CASE WHEN ${C.vivo} AND ${C.conGuia} THEN 1 ELSE 0 END)`,
     mostrador: sql<number>`SUM(CASE WHEN ${C.vivo} AND ${C.pos} AND ${C.sinGuia} THEN 1 ELSE 0 END)`,
     tienda:    sql<number>`SUM(CASE WHEN ${C.vivo} AND ${C.tienda} AND ${C.web} THEN 1 ELSE 0 END)`,
+    sinPagar:  sql<number>`SUM(CASE WHEN ${C.sinPagar} THEN 1 ELSE 0 END)`,
     todos:     count(),
   })
   .from(orders);
@@ -172,6 +178,10 @@ function leer(r: typeof rows[number]): Row {
 
   let estado = 'por-enviar', etiqueta = 'Falta guía';
   if (r.status === 'cancelled')  { estado = 'cancelado'; etiqueta = 'Cancelado'; }
+  else if (estaSinPagar(r.status)) {
+    estado = r.status === 'rejected' ? 'cancelado' : 'sin-pagar';
+    etiqueta = etiquetaDeEstado(r.status);
+  }
   else if (r.trackingNumber)     { estado = 'en-camino'; etiqueta = 'En camino'; }
   else if (esPos)                { estado = 'mostrador'; etiqueta = 'Mostrador'; }
   else if (pickup)               { estado = 'tienda';    etiqueta = 'Recoge en tienda'; }
@@ -192,6 +202,7 @@ const TABS: Array<{ key: ViewKey; label: string; n: number }> = [
   { key: 'en-camino',  label: 'En camino',        n: Number(tallies?.enCamino)  || 0 },
   { key: 'mostrador',  label: 'Mostrador',        n: Number(tallies?.mostrador) || 0 },
   { key: 'tienda',     label: 'Recogen en tienda', n: Number(tallies?.tienda)   || 0 },
+  { key: 'sin-pagar',  label: 'Sin pagar',        n: Number(tallies?.sinPagar)  || 0 },
   { key: 'todos',      label: 'Todos',            n: Number(tallies?.todos)     || 0 },
 ];
 ---
@@ -228,7 +239,9 @@ const TABS: Array<{ key: ViewKey; label: string; n: number }> = [
         ? `Ningún pedido coincide con "${q}".`
         : activeView === 'por-enviar'
           ? 'No hay pedidos esperando guía. Todo al día.'
-          : 'Todavía no hay pedidos aquí.'}
+          : activeView === 'sin-pagar'
+            ? 'Nadie tiene un pago pendiente.'
+            : 'Todavía no hay pedidos aquí.'}
     </p>
   ) : (
     <ul class="ord-list">
@@ -391,6 +404,8 @@ const TABS: Array<{ key: ViewKey; label: string; n: number }> = [
   /* Mostrador en gris: la venta ya se entregó, no pide nada. */
   .st-mostrador::before  { background: var(--steel); }
   .st-cancelado::before  { background: var(--rose); }
+  /* Sin pagar no lleva color: no hay nada que preparar todavía. */
+  .st-sin-pagar::before  { background: var(--txt-3); }
 
   /* Toda la fila es el enlace al detalle, pero sin tragarse los botones. */
   .ord-hit { position: absolute; inset: 0; z-index: 0; }
@@ -423,6 +438,7 @@ const TABS: Array<{ key: ViewKey; label: string; n: number }> = [
   .ch-tienda     { color: var(--violet); }
   .ch-mostrador  { color: var(--steel); }
   .ch-cancelado  { color: var(--rose); }
+  .ch-sin-pagar  { color: var(--txt-2); }
 
   .ord-money { grid-area: money; text-align: right; display: flex; flex-direction: column; gap: 1px; }
   .ord-total { font-size: 0.95rem; font-weight: 600; }

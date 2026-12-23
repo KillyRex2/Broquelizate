@@ -179,12 +179,6 @@ export async function getNegativeStock() {
 // Devolver (o volver a tomar) el inventario de un pedido
 // ============================================================
 
-/** Estados en los que el pedido YA descontó inventario. */
-const ESTADOS_CON_STOCK_TOMADO = ['paid', 'completed', 'processing', 'shipped'];
-
-export const tomoStock = (estado: string | null | undefined): boolean =>
-  ESTADOS_CON_STOCK_TOMADO.includes(String(estado));
-
 export interface RenglonSinResolver {
   producto: string;
   detalle: string | null;
