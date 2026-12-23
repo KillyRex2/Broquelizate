@@ -10,6 +10,7 @@ import { optimizeImage, IMG_WIDTH } from '@/utils/images';
 // ⚙️ Configuración editable
 import { FREE_SHIPPING_THRESHOLD } from '@/utils';
 import { whatsappUrl } from '@/utils/store';
+import { datosDelProducto } from '@/utils/seo';
 
 // 🎨 Swatches: mapa de nombres de color → color CSS.
 // Si el grupo de variantes se llama "Color" (o contiene "color") y el valor
@@ -50,9 +51,9 @@ const { data, error } = await Astro.callAction(
   slug ?? ""
 );
 
-if (error) {
-  return Astro.redirect("/404");
-}
+// Un 404 de verdad en esta misma dirección. Antes se mandaba a /404 con una
+// redirección, y Google conservaba la página de un producto que ya no existe.
+if (error) return Astro.rewrite("/404");
 
 const rawProduct = data.product;
 const images = data.images || [];
@@ -171,6 +172,22 @@ if (product.hasVariants && variantsData) {
   hasStock = displayStock > 0;
 }
 
+// Precio y existencias para Google. Con variantes, el de cada una.
+const activas = (lista: any[] = []) => lista.filter(x => x.isActive !== false);
+const paraBuscador = datosDelProducto({
+  slug: product.slug,
+  name: product.name,
+  description: product.description,
+  material: product.category,
+  images: fullGeneralImages.map(i => optimizeImage(i, IMG_WIDTH.main)),
+  precios: isMultiGroup && variantsData?.combinations?.length
+    ? activas(variantsData.combinations).map((c: any) => c.price)
+    : processedVariants?.length === 1
+      ? processedVariants[0]!.options.map(o => product.price + (o.priceAdjustment || 0))
+      : [product.price],
+  disponible: hasStock,
+});
+
 // 🔗 Productos relacionados (opcional): conecta tu action y la sección
 // "También te puede interesar" se renderiza sola si hay elementos.
 let relatedProducts: any[] = [];
@@ -183,9 +200,12 @@ let relatedProducts: any[] = [];
 ---
 
 <ProductsLayout 
-  title={product.name} 
-  description={product.description}
-  image={image}
+  title={`${product.name} | Broquelizate`}
+  description={product.description || `${product.name} en ${product.category}. Envíos a todo México o recoge en nuestra tienda en Gómez Palacio.`}
+  image={optimizeImage(image, IMG_WIDTH.main)}
+  canonical={`/products/${encodeURIComponent(product.slug)}`}
+  type="product"
+  jsonLd={paraBuscador}
 >
   <div class="product-detail-page">
     <!-- Background Decorations -->
@@ -256,7 +276,7 @@ let relatedProducts: any[] = [];
                   <span>Variantes con imagen</span>
                 </div>
               )}
-              <ProductSlideshow images={fullGeneralImages} sliderId="product-main-slider" />
+              <ProductSlideshow images={fullGeneralImages} sliderId="product-main-slider" nombre={product.name} />
             </div>
           </div>
 

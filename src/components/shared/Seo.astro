@@ -1,0 +1,50 @@
+---
+// src/components/shared/Seo.astro
+//
+// Lo que Google, WhatsApp y Facebook leen de cada página. Lo usan todos los
+// layouts públicos, para que ninguna página se quede sin descripción ni imagen.
+import { SITE_URL, descripcionCorta, urlCanonica } from '@/utils/seo';
+
+export interface Props {
+  title: string;
+  description?: string;
+  /** Relativa o absoluta. Al compartir solo sirve absoluta; aquí se convierte. */
+  image?: string;
+  /** Fuera de los buscadores: carrito, cuenta, búsquedas. */
+  noindex?: boolean;
+  /** Ruta canónica, si no es la de la página sin sus parámetros. */
+  canonical?: string;
+  type?: 'website' | 'product';
+  /** Datos estructurados (schema.org). */
+  jsonLd?: object | object[];
+}
+
+const {
+  title,
+  description = 'Joyería y piercings en titanio, acero, plata y oro. Piezas personalizadas, envíos a todo México y tienda en Gómez Palacio, Durango.',
+  image = '/assets/compartir.png',
+  noindex = false,
+  canonical = Astro.url.pathname,
+  type = 'website',
+  jsonLd,
+} = Astro.props;
+
+const url = urlCanonica(canonical);
+const imagen = new URL(image, SITE_URL).href;
+const resumen = descripcionCorta(description);
+const datos = jsonLd ? [jsonLd].flat() : [];
+---
+
+<title>{title}</title>
+<meta name="description" content={resumen} />
+{noindex ? <meta name="robots" content="noindex, follow" /> : <link rel="canonical" href={url} />}
+<meta property="og:site_name" content="Broquelizate" />
+<meta property="og:locale" content="es_MX" />
+<meta property="og:type" content={type} />
+<meta property="og:title" content={title} />
+<meta property="og:description" content={resumen} />
+<meta property="og:url" content={url} />
+<meta property="og:image" content={imagen} />
+<meta name="twitter:card" content="summary_large_image" />
+{/* El < va escapado: un nombre de producto con </script> cerraría la etiqueta. */}
+{datos.map(d => <script type="application/ld+json" is:inline set:html={JSON.stringify(d).replace(/</g, '\\u003c')} />)}

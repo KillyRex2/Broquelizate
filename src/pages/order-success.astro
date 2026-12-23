@@ -215,7 +215,7 @@ const aviso = AVISO_PAGO[
 const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) || 0;
 ---
 
-<ProductsLayout title={orderDetails ? `Pedido ${orderDetails.orderId}` : 'Error'}>
+<ProductsLayout title={orderDetails ? `Pedido ${orderDetails.orderId}` : 'Error'} noindex>
   <div class="os-page">
     <div class="bg-decoration"><div class="glow glow-1"></div><div class="glow glow-2"></div><div class="grid-pattern"></div></div>
 

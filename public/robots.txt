@@ -1,0 +1,10 @@
+User-agent: *
+Disallow: /admin
+Disallow: /api/
+Disallow: /account
+Disallow: /cart
+Disallow: /checkout
+Disallow: /order-success
+Allow: /
+
+Sitemap: https://broquelizate.com/sitemap.xml

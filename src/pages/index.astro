@@ -7,6 +7,7 @@ import BroquelizateSection from "@/components/BroquelizateSection.astro";
 import Newsletter from "@/components/Newsletter.astro";
 import HomeCollections from "@/components/HomeCollections.astro";
 import { getHomeCarousels } from "@/utils/collections";
+import { datosDeLaTienda } from "@/utils/seo";
 import { db, eq, and, inArray, Product, ProductImage } from 'astro:db';
 
 const [heroRows, carousels] = await Promise.all([
@@ -47,7 +48,10 @@ const heroProducts = heroRows.map(p => {
 });
 ---
 
-<MainLayout title="Broquelizate Web">
+<MainLayout
+  title="Broquelizate | Joyería y piercings en Gómez Palacio, Durango"
+  jsonLd={datosDeLaTienda()}
+>
   <main class="w-full">
     <HeroSection products={heroProducts} />
     <HomeCollections collections={carousels} />
