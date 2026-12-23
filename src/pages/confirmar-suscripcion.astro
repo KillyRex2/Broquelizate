@@ -1,0 +1,48 @@
+---
+// src/pages/confirmar-suscripcion.astro
+//
+// Pide un clic por la misma razón que confirmar-cuenta: muchos correos abren solos
+// los enlaces para revisarlos.
+import AuthLayout from '@/layouts/AuthLayout.astro';
+import TarjetaCuenta from '@/components/auth/TarjetaCuenta.astro';
+import { abrir } from '@/utils/enlaces';
+
+const token = Astro.url.searchParams.get('token');
+const datos = abrir('boletin', token);
+---
+
+<AuthLayout title="Confirmar suscripción - Broquelizate" privada>
+  {datos ? (
+    <TarjetaCuenta titulo="Confirma tu suscripción" texto="Recibirás ofertas, colecciones nuevas y consejos para cuidar tus piezas. Puedes darte de baja cuando quieras.">
+      <form id="form-boletin">
+        <input type="hidden" name="token" value={token} />
+        <p class="cuenta-texto" style="margin:0">Correo: <strong>{datos.email}</strong></p>
+        <p class="cuenta-error" role="alert"></p>
+        <button type="submit" class="cuenta-boton">Suscribirme</button>
+      </form>
+      <div id="boletin-listo" role="status" hidden>
+        <p class="cuenta-texto">Listo, ya estás en la lista. Gracias por acompañarnos.</p>
+        <a href="/products" class="cuenta-boton">Ver el catálogo</a>
+      </div>
+    </TarjetaCuenta>
+  ) : (
+    <TarjetaCuenta titulo="Este enlace ya no sirve" texto="Vence en siete días. Suscríbete otra vez desde el pie de la página y te mandamos uno nuevo.">
+      <a href="/#newsletter" class="cuenta-boton">Ir a la tienda</a>
+    </TarjetaCuenta>
+  )}
+</AuthLayout>
+
+<script>
+  import { actions } from 'astro:actions';
+  import { alEnviar } from '@/utils/auth-form';
+
+  document.addEventListener('astro:page-load', () => {
+    const form = document.getElementById('form-boletin') as HTMLFormElement | null;
+    if (!form) return;
+    history.replaceState(history.state, '', location.pathname);
+    alEnviar(form, actions.confirmNewsletter, () => {
+      form.hidden = true;
+      document.getElementById('boletin-listo')!.hidden = false;
+    });
+  });
+</script>
