@@ -61,14 +61,15 @@ if (!result.data) {
 
 const { products, totalPages } = result.data;
 
-// Transformación de productos con corrección de tipado
-const transformedProducts: ProductWithImages[] = products.map(product => ({
+// Transformación de productos con corrección de tipado.
+// El costo se queda fuera a propósito: estos productos son las props de una isla
+// de React y terminan escritos en el HTML, también cuando navega una admin.
+const transformedProducts: ProductWithImages[] = products.map(({ cost: _cost, ...product }) => ({
   ...product,
   images: product.images?.length ? product.images : ['no-image.png'],
   piercing_name: typeof product.piercing_name === 'string' 
     ? product.piercing_name.split(',').map((p: string) => p.trim()) 
     : product.piercing_name || [],
-  cost: product.cost ?? 0,
   description: product.description ?? '',
   category: product.category ?? 'uncategorized',
   hasVariants: product.hasVariants ?? false,

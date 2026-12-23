@@ -1,6 +1,7 @@
 import { defineAction } from "astro:actions";
 import { db, eq, Product, ProductImage, ProductVariant } from "astro:db";
 import { z } from "astro:schema";
+import { isAdminContext } from "../_guard";
 
 // ✅ NUEVO: Definir tipos para las variantes
 interface VariantData {
@@ -39,7 +40,11 @@ const newProduct = {
 export const getProductBySlug = defineAction({
     accept: 'json',
     input: z.string(),
-    handler: async(slug) => {
+    handler: async(slug, context) => {
+        // La usan la ficha publica y el editor del panel. El costo solo viaja
+        // si quien llama es admin.
+        const verCosto = isAdminContext(context);
+
         // Caso especial para nuevo producto
         if(slug === 'new') {
             return {
@@ -112,6 +117,7 @@ export const getProductBySlug = defineAction({
         return {
             product: {
                 ...product,
+                cost: verCosto ? product.cost : null,
                 hasVariants: product.hasVariants ?? false,
             },
             images: allImages.map(img => ({

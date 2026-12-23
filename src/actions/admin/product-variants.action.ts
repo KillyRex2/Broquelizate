@@ -214,7 +214,10 @@ export const getVariantCombination = defineAction({
 export const getGroupedProductVariants = defineAction({
   accept: 'json',
   input: z.string(),
-  handler: async (productId) => {
+  handler: async (productId, context) => {
+    // La usan la ficha publica y el panel. El costo solo viaja si es admin.
+    const verCosto = isAdminContext(context);
+
     try {
       const [product] = await db.select().from(Product).where(eq(Product.id, productId));
       if (!product) throw new Error('Producto no encontrado');
@@ -251,7 +254,7 @@ export const getGroupedProductVariants = defineAction({
           id: variant.id,
           value: variant.variantValue,
           priceAdjustment: variant.priceAdjustment,
-          cost: variant.cost ?? null,
+          cost: verCosto ? variant.cost ?? null : null,
           stock: variant.stock,
           isDefault: variant.isDefault,
           isActive: variant.isActive
