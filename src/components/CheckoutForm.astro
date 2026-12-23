@@ -1,7 +1,7 @@
 ---
 // src/components/CheckoutForm.astro
 import { Formatter } from '../utils';
-import { actions } from 'astro:actions';
+import type { CartProductItem } from '@/interfaces';
 import { getSession } from 'auth-astro/server';
 import ShippingCalculator from '@/components/ShippingCalculator.astro';
 import CheckoutProgress from '@/components/shared/CheckoutProgressBar.astro'; 
@@ -13,18 +13,11 @@ const userEmail = session?.user?.email || '';
 const userName = session?.user?.name || '';
 const isAuthenticated = !!session?.user;
 
-const cartCookie = Astro.cookies.get('cart');
-let cartItems: Array<{ productId: string; quantity: number; variantId?: string; combinationId?: string; customizationValues?: Array<{ fieldId: string; label: string; type: string; value: string }>; engraving?: { id: string; imageUrl: string; notes: string } }> = [];
-try {
-  if (cartCookie?.value) {
-    cartItems = JSON.parse(cartCookie.value);
-  }
-} catch (e) {
-  cartItems = [];
+interface Props {
+  /** Lo que se va a cobrar. Lo carga la página, que es quien puede redirigir. */
+  products: CartProductItem[];
 }
-
-const { data: products, error } = await Astro.callAction(actions.loadProductsFromCart, cartItems);
-if (error || !products) return Astro.redirect('/');
+const { products } = Astro.props;
 
 const subtotal = products.reduce((sum, p) => sum + (p.variantPrice ?? p.price) * p.quantity, 0);
 const tax = 0;
@@ -39,16 +32,13 @@ const pickupAddress = {
 };
 
 const productsData = products.map(p => {
-  const cartItem = cartItems.find(ci => ci.productId === p.productId && ci.variantId === p.variantId && ci.combinationId === p.combinationId);
   return { 
     id: p.productId, name: p.name, price: p.variantPrice ?? p.price, quantity: p.quantity,
     image: p.variantImage || p.image || '', variantCombination: p.variantCombination || null, variantSku: p.variantSku || null,
-    engraving: cartItem?.engraving || null,
+    engraving: p.engraving || null,
     // Personalización elegida (texto, tipografía, número de piezas...). Llega
     // al pedido y el servidor cobra con ella las piezas extra.
-    customizationData: Array.isArray(cartItem?.customizationValues) && cartItem.customizationValues.length > 0
-      ? cartItem.customizationValues
-      : null,
+    customizationData: p.customizationValues?.length ? p.customizationValues : null,
     // El servidor recalcula el precio con esto (combinación o variante suelta)
     combinationId: p.combinationId || null,
     variantId: p.variantId || null,

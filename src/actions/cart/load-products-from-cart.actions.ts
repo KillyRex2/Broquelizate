@@ -1,5 +1,5 @@
 // src/actions/load-products-from-cart.action.ts
-import type { CartItem, CartProductItem } from '@/interfaces';
+import type { CartProductItem } from '@/interfaces';
 import { defineAction } from 'astro:actions';
 import { z } from 'astro:schema';
 import { 
@@ -9,31 +9,23 @@ import {
   Product, 
   ProductImage 
 } from 'astro:db';
-import { parseCustomizationFields, getCustomizationExtra } from '@/utils/customization';
+import { parseCustomizationFields, getCustomizationExtra, hydrateCustomization } from '@/utils/customization';
+import { cartLineId, decodeCart } from '@/utils/cart-codec';
 import { loadVariantCatalog, requiresVariant, resolveVariant } from '@/utils/variant-selection';
 
+/**
+ * El carrito de la cookie, con todo lo que hace falta para mostrarlo y cobrarlo.
+ *
+ * Devuelve también lo que ya no se puede comprar, marcado en `unavailable`: el
+ * carrito lo enseña con su motivo y el checkout lo deja fuera. Antes, un
+ * producto que faltara en la base vaciaba el carrito completo, y uno borrado o
+ * agotado se veía normal hasta que el pago lo rechazaba.
+ */
 export const loadProductsFromCart = defineAction({
     input: z.any().optional(),
-    handler: async(input, {cookies}): Promise<CartProductItem[]> => {
-        let cart: CartItem[] = [];
-        try {
-            const raw = JSON.parse(cookies.get('cart')?.value ?? '[]');
-            if (!Array.isArray(raw)) return [];
-            // Sanitizar: solo permitir campos esperados con tipos correctos
-            cart = raw.filter((item: any) => 
-                item && 
-                typeof item.productId === 'string' && 
-                typeof item.quantity === 'number' && 
-                item.quantity > 0 && 
-                item.quantity <= 100 &&
-                item.productId.length <= 50
-            ).slice(0, 50); // Máximo 50 items
-        } catch {
-            return [];
-        }
-        
+    handler: async(_input, {cookies}): Promise<CartProductItem[]> => {
+        const cart = decodeCart(cookies.get('cart')?.value);
         if (cart.length === 0) return [];
-        
 
         const productIds = [...new Set(cart.map(item => item.productId))];
 
@@ -57,7 +49,13 @@ export const loadProductsFromCart = defineAction({
         const productsWithDetails: CartProductItem[] = cart.map((item): CartProductItem => {
             const dbProduct = dbProducts.find(p => p.id === item.productId);
             if (!dbProduct) {
-                throw new Error(`Product with id ${item.productId} not found`);
+                return {
+                    lineId: cartLineId(item),
+                    unavailable: 'Ya no está en la tienda.',
+                    productId: item.productId, name: 'Producto retirado', category: '', slug: '',
+                    quantity: item.quantity, price: 0, stock: 0, hasVariant: false,
+                    image: 'https://placehold.co/400x400/1a1a1a/eab308?text=Sin+Imagen',
+                };
             }
 
             const { name, price: basePrice, slug, category, stock: baseStock } = dbProduct;
@@ -81,9 +79,13 @@ export const loadProductsFromCart = defineAction({
                 basePrice,
                 catalog
             );
-            // Eligió una variante que ya no existe o se desactivó: se muestra sin
-            // existencias, y el checkout le pide elegirla de nuevo.
-            const yaNoExiste = !elegida && dbProduct.hasVariants && requiresVariant(dbProduct.id, catalog);
+            const stock = elegida ? elegida.stock : baseStock;
+            const unavailable =
+                (dbProduct as any).isDeleted ? 'Ya no está en la tienda.'
+                : !elegida && dbProduct.hasVariants && requiresVariant(dbProduct.id, catalog)
+                    ? 'La opción que elegiste ya no está disponible.'
+                : stock <= 0 ? 'Se agotó.'
+                : undefined;
 
             // Foto propia de lo que eligió, si la tiene.
             const variantImageUrl = elegida
@@ -110,26 +112,35 @@ export const loadProductsFromCart = defineAction({
                 : undefined;
 
             const variantPrice = elegida?.unitPrice;
-            const variantStock = elegida ? elegida.stock : yaNoExiste ? 0 : baseStock;
-            const variantSku = elegida?.sku ?? undefined;
-            const variantCombination = elegida?.label
-                ?? (yaNoExiste ? `${item.variantName ?? 'Opción'} (ya no disponible)` : item.variantName);
 
             // Costo extra por personalización (número de piezas/dijes), igual
             // que lo cobra el servidor en el checkout. Si el valor no es válido
             // aquí no se suma nada; el checkout lo rechaza con su mensaje.
-            const { extra } = getCustomizationExtra(
-                parseCustomizationFields((dbProduct as any).customizationFields),
-                item.customizationValues
-            );
+            const fields = parseCustomizationFields((dbProduct as any).customizationFields);
+            const { extra } = getCustomizationExtra(fields, item.customizationValues);
+            const customizationValues = hydrateCustomization(fields, item.customizationValues);
+
+            // El ticket y el detalle del pedido leen la imagen para grabar de
+            // `engraving`. Sale de la personalización; antes iba repetida en la cookie.
+            const imagen = customizationValues.find(v => v.type === 'image');
+            const engraving = imagen && {
+                id: imagen.fieldId,
+                imageUrl: imagen.value,
+                notes: customizationValues.filter(v => v.type === 'text').map(v => `${v.label}: ${v.value}`).join(', '),
+            };
 
             // ✅ RETORNAR OBJETO COMPLETO CON IMAGEN DE VARIANTE
             return {
+                lineId: cartLineId(item),
+                unavailable,
                 productId: item.productId,
                 name: name,
                 category: category,
-                quantity: item.quantity,
-                slug: slug,
+                // No más de las que hay: el carrito y el checkout muestran, y
+                // cobran, la misma cantidad.
+                quantity: stock > 0 ? Math.min(item.quantity, stock) : item.quantity,
+                // Un producto borrado ya no tiene ficha a donde llevar.
+                slug: (dbProduct as any).isDeleted ? '' : slug,
                 
                 // ✅ Imagen general (siempre presente)
                 image: formattedBaseImage,
@@ -143,11 +154,14 @@ export const loadProductsFromCart = defineAction({
                 variantId: item.variantId,
                 combinationId: item.combinationId,
                 variantName: item.variantName,
-                variantCombination: variantCombination,
-                variantSku: variantSku,
+                variantCombination: elegida?.label ?? item.variantName,
+                variantSku: elegida?.sku ?? undefined,
                 
-                stock: variantStock,
-                hasVariant: !!(item.combinationId || item.variantId)
+                stock,
+                hasVariant: !!(item.combinationId || item.variantId),
+
+                customizationValues,
+                engraving,
             };
         });
         
