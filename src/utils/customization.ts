@@ -164,7 +164,8 @@ export function parseCustomizationFields(raw: string | null | undefined): Custom
   try {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.sort((a: CustomizationField, b: CustomizationField) => a.order - b.order);
+    parsed.sort((a: CustomizationField, b: CustomizationField) => a.order - b.order);
+    return withUniqueFieldIds(parsed as CustomizationField[]);
   } catch {
     return [];
   }
@@ -213,16 +214,57 @@ export function hasTextCustomization(raw: string | null | undefined): boolean {
 }
 
 /**
- * Genera un ID único para un campo nuevo basado en el label.
+ * Genera el id de un campo nuevo: legible (sale del nombre inicial) y distinto
+ * de todos los de `usados`.
+ *
+ * El id se asigna UNA vez, al crear el campo, y no vuelve a cambiar aunque el
+ * campo se renombre. Es la llave con la que se guarda la elección del cliente
+ * en su carrito y con la que el servidor cobra las piezas extra: si cambiara
+ * al renombrar, los carritos que ya existen dejarían de cuadrar con el
+ * producto y esas piezas se irían sin cobrar.
  */
-export function generateFieldId(label: string): string {
-  return label
+export function generateFieldId(label: string, usados: Iterable<string> = []): string {
+  const base = label
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
-    || `field_${Date.now()}`;
+    || 'campo';
+
+  const ocupados = new Set(usados);
+  if (!ocupados.has(base)) return base;
+  let n = 2;
+  while (ocupados.has(`${base}_${n}`)) n++;
+  return `${base}_${n}`;
+}
+
+/**
+ * Separa los campos que comparten id.
+ *
+ * El panel llegó a guardar así dos campos con el mismo nombre, y con el mismo
+ * id el servidor no puede distinguir los corazones de las piedritas. El
+ * primero conserva el suyo, que es el que ya está en carritos y pedidos; los
+ * repetidos (y los que no traen) reciben uno nuevo. Si no hay repetidos,
+ * devuelve los mismos campos sin tocarlos.
+ *
+ * El resultado depende solo de la lista, sin azar ni reloj: la ficha, el
+ * carrito y el cobro la leen por separado y tienen que llegar al mismo id.
+ */
+export function withUniqueFieldIds<T extends { id: string; label: string }>(fields: T[]): T[] {
+  const reservados = new Set(fields.map(f => f.id).filter(Boolean));
+  const vistos = new Set<string>();
+
+  return fields.map(field => {
+    if (field.id && !vistos.has(field.id)) {
+      vistos.add(field.id);
+      return field;
+    }
+    const id = generateFieldId(field.label || '', reservados);
+    reservados.add(id);
+    vistos.add(id);
+    return { ...field, id };
+  });
 }
 
 /**

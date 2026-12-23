@@ -37,6 +37,7 @@ import {
 } from '@/utils/subida-publica';
 import { puedeSubir, registrarSubida } from '@/utils/subida-throttle';
 import { ipDe } from '@/utils/login-throttle';
+import { parseCustomizationFields } from '@/utils/customization';
 
 function malaPeticion(mensaje: string): never {
   throw new ActionError({ code: 'BAD_REQUEST', message: mensaje });
@@ -77,14 +78,10 @@ export const uploadCustomizationImage = defineAction({
     const [product] = await db.select().from(Product).where(eq(Product.id, form.productId));
     if (!product) malaPeticion('Producto no encontrado.');
 
-    let fields: any[] = [];
-    try {
-      fields = JSON.parse((product as any).customizationFields || '[]');
-    } catch {
-      fields = [];
-    }
-
-    const field = fields.find((f: any) => f?.id === form.fieldId);
+    // Con el mismo lector que la ficha: es quien reparte los ids cuando un
+    // producto trae campos repetidos.
+    const field = parseCustomizationFields((product as any).customizationFields)
+      .find((f) => f.id === form.fieldId);
     if (!field || field.type !== 'image') {
       malaPeticion('Este producto no acepta una imagen en ese campo.');
     }
