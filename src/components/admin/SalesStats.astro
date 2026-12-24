@@ -274,7 +274,9 @@
     .chart-head { flex-direction: column; align-items: stretch; }
     .pay-row, .rank-row { padding: 10px 12px; }
     .custom-range { justify-content: space-between; }
-    .apply-range { flex: 1; }
+    /* Las dos fechas en una línea y el botón abajo: juntos no cabía el año. */
+    .apply-range { flex: 1 0 100%; }
+    .date-input { padding: 9px 10px; }
   }
 </style>
 

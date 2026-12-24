@@ -673,7 +673,8 @@ function getSortIcon(column: string) {
   }
 
   .stat-card {
-    @apply flex items-center gap-4 p-4 bg-gray-800/50 backdrop-blur-sm rounded-xl border border-gray-700/50 hover:border-gray-600 transition-all duration-300;
+    /* En el celular, icono arriba: al lado, los montos se salían de la tarjeta. */
+    @apply flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4 min-w-0 p-4 bg-gray-800/50 backdrop-blur-sm rounded-xl border border-gray-700/50 hover:border-gray-600 transition-all duration-300;
   }
 
   .stat-icon {
@@ -685,7 +686,7 @@ function getSortIcon(column: string) {
   }
 
   .stat-value {
-    @apply text-xl font-bold mt-0.5;
+    @apply text-lg sm:text-xl font-bold mt-0.5;
   }
 
   .sort-header {

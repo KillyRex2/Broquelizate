@@ -22,6 +22,8 @@ import { ClientRouter } from 'astro:transitions';
 <ClientRouter fallback="swap" />
 
 <script>
+  import type { TransitionBeforePreparationEvent } from 'astro:transitions/client';
+
   // El estado vive en <html data-cargando>. Al cambiar de página Astro repone los
   // atributos de <html>, así que el indicador se quita solo y nunca se queda pegado.
   const raiz = document.documentElement;
@@ -32,8 +34,17 @@ import { ClientRouter } from 'astro:transitions';
     delete raiz.dataset.cargando;
   };
 
-  document.addEventListener('astro:before-preparation', () => {
+  document.addEventListener('astro:before-preparation', (evento) => {
     quitar();
+    // Si la página está acercada, la siguiente se abre con una carga normal: es lo
+    // único que la regresa a su tamaño. Sin recargar, el acercamiento se quedaba
+    // pegado de una página a otra y todo se movía de lado al arrastrar el dedo.
+    const { formData, navigationType } = evento as TransitionBeforePreparationEvent;
+    if ((window.visualViewport?.scale ?? 1) > 1.01 && !formData && navigationType !== 'traverse') {
+      evento.preventDefault();
+      raiz.dataset.cargando = 'barra';
+      return;
+    }
     // Los primeros 80 ms no se enseña nada: si la página ya venía en camino, un
     // parpadeo de barra estorba más de lo que ayuda.
     relojes = [

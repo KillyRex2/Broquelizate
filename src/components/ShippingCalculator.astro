@@ -325,6 +325,11 @@ const storeData = {
     .calc-options :global(.rate-opt) { padding: 12px; gap: 10px; border-radius: 16px; flex-wrap: wrap; }
     .calc-options :global(.rate-price) { font-size: 0.95rem; }
   }
+  /* Icono arriba y texto abajo: en una línea, "Recoger en tienda" se salía. */
+  @media (max-width: 430px) {
+    .calc-modes, .calc-mode { border-radius: 18px; }
+    .calc-mode { flex-direction: column; gap: 4px; min-width: 0; white-space: normal; line-height: 1.2; }
+  }
   @media (max-width: 400px) {
     .calc-options :global(.rate-emoji) { font-size: 1.2rem; }
     .calc-options :global(.rate-carrier) { font-size: 0.84rem; }

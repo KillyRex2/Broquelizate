@@ -1,0 +1,43 @@
+/* ============================================================
+   Que la página se quede quieta de lado en el celular
+   ------------------------------------------------------------
+   Lo importan los cuatro layouts (tienda, inicio, acceso y panel).
+
+   Al arrastrar el dedo hacia un lado se asomaba una franja negra.
+   La página no era más ancha que la pantalla: estaba ACERCADA un
+   5%. El iPhone acerca solo al tocar un campo con letra menor a
+   16px, no se vuelve a alejar, y como la tienda cambia de página
+   sin recargar, el acercamiento se quedaba hasta recargarla.
+   ============================================================ */
+
+/* Seguro: si algún día algo mide más que la pantalla, se recorta en vez de
+   dejar que toda la página se mueva. En body y no en html: los menús bloquean
+   el scroll con body.style.overflow, y con esto en html dejaría de servir. */
+body {
+  overflow-x: clip;
+}
+
+/* Solo pantallas táctiles: en una Mac, quitar el rebote lateral quitaría también
+   el gesto de regresar con dos dedos. */
+@media (hover: none) and (pointer: coarse) {
+  /* Sin rebote hacia los lados. El de arriba y abajo se conserva. */
+  html,
+  body {
+    overscroll-behavior-x: none;
+  }
+
+  /* Tocar dos veces rápido (el botón de + en la cantidad) acercaba la página.
+     Separar los dedos para acercar sigue funcionando. */
+  html {
+    touch-action: manipulation;
+  }
+
+  /* 16px es el mínimo con el que el iPhone no acerca. Con !important porque los
+     campos tienen su tamaño en los estilos de cada componente, y basta uno chico
+     para que vuelva el problema. */
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
