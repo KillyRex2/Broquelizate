@@ -1,6 +1,7 @@
 ---
 import NavBar from '@/components/shared/NavBar.astro';
 import '@/assets/styles/global.css';
+import '@/assets/styles/celular.css';
 import Navegacion from '@/components/shared/Navegacion.astro';
 import ToasterProvider from '@/components/shared/ToasterProvider';
 import Footer from '@/components/shared/Footer.astro';
@@ -16,7 +17,7 @@ const { title = 'Broquelizate', ...seo } = Astro.props;
   <head>
     <meta charset="utf-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <Seo title={title} {...seo} />
     <Navegacion />
     <MetaPixel />
