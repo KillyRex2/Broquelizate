@@ -222,7 +222,7 @@ const categories = Array.from(new Set(allProducts.map(p => p.category).filter(Bo
         </div>
         
         <div class="relative">
-          <select id="category-filter" class="appearance-none rounded-xl border-2 border-[var(--pos-line)] bg-[var(--pos-raised)] py-2.5 md:py-3 pl-4 pr-10 focus:border-amber-500 focus:ring-0 text-sm md:text-base transition-all duration-200 cursor-pointer shadow-sm hover:border-[var(--pos-line)] min-w-[180px]">
+          <select id="category-filter" class="w-full sm:w-auto appearance-none rounded-xl border-2 border-[var(--pos-line)] bg-[var(--pos-raised)] py-2.5 md:py-3 pl-4 pr-10 focus:border-amber-500 focus:ring-0 text-sm md:text-base transition-all duration-200 cursor-pointer shadow-sm hover:border-[var(--pos-line)] min-w-[180px]">
             <option value="all">Todas las categorías</option>
             {categories.map(category => (
               <option value={category}>{category}</option>
