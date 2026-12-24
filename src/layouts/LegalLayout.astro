@@ -210,4 +210,9 @@ const path = Astro.url.pathname;
     .legal-body { padding: 26px 22px; border-radius: 22px; }
     .legal-tab { font-size: 0.76rem; padding: 8px 13px; }
   }
+
+  @media (max-width: 340px) {
+    .legal-body :global(.tabla th),
+    .legal-body :global(.tabla td) { padding: 8px 5px; overflow-wrap: anywhere; }
+  }
 </style>

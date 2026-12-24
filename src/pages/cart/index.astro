@@ -519,7 +519,7 @@ const totalItems = comprables.reduce((sum, p) => sum + p.quantity, 0);
 }
 
 @media (max-width: 1024px) {
-  .cart-content { grid-template-columns: 1fr; }
+  .cart-content { grid-template-columns: minmax(0, 1fr); }
   .summary-column { position: static; }
 }
 @media (max-width: 640px) {
@@ -534,6 +534,10 @@ const totalItems = comprables.reduce((sum, p) => sum + p.quantity, 0);
   .product-details { flex: 0 1 auto; }
   .product-actions { justify-content: space-between; width: 100%; gap: 12px; }
   .trust-badges { grid-template-columns: 1fr; }
+}
+@media (max-width: 340px) {
+  .product-image-wrapper { width: 56px; height: 56px; }
+  .product-actions { gap: 6px; }
 }
 @media (max-width: 480px) {
   .breadcrumb { padding: 11px 16px; gap: 6px; font-size: 0.8rem; }

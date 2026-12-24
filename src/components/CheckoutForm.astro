@@ -532,7 +532,7 @@ const productsData = products.map(p => {
 }
 
 @media (max-width: 1024px) {
-  .checkout-grid { grid-template-columns: 1fr; }
+  .checkout-grid { grid-template-columns: minmax(0, 1fr); }
   .summary-column { position: static; order: -1; }
 }
 @media (max-width: 768px) {
@@ -540,7 +540,7 @@ const productsData = products.map(p => {
   .checkout-container { padding: 0 16px; }
   .checkout-section { padding: 20px; border-radius: 22px; }
   .section-header { flex-direction: column; align-items: flex-start; gap: 12px; }
-  .form-grid { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
   .form-group.full-width { grid-column: span 1; }
   .security-badges { gap: 16px; }
   .security-item { font-size: 0.8rem; }
