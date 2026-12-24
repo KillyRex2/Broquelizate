@@ -853,7 +853,13 @@ const navLinks = [
     .profile-name { display: none; }
     .login-btn span { display: none; }
     .login-btn { padding: 9px 12px; }
-    .nav-right { gap: 4px; }
+    /* Solo el círculo con la inicial. Con la flecha y su borde no cabía: empujaba
+       el logo a la izquierda y se encimaba con el número del carrito. */
+    .profile-arrow { display: none; }
+    .profile-btn { padding: 3px; gap: 0; }
+    .search-btn { padding: 8px 6px; }
+    .cart-wrapper { margin-right: 4px; }
+    .nav-right { gap: 8px; }
   }
 
   @media (max-width: 400px) {
