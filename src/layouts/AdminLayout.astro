@@ -5,7 +5,8 @@ import ToasterProvider from '@/components/shared/ToasterProvider';
 import SideBar from '@/components/admin/Sidebar.astro';
 import AdminHeader from '@/components/admin/AdminHeader.astro';
 
-const { title } = Astro.props;
+/** `completa`: en teléfono y tableta la pantalla usa todo el alto y el ancho. */
+const { title, completa = false } = Astro.props as { title?: string; completa?: boolean };
 const { isLoggedIn, isAdmin } = Astro.locals;
 
 // Verificar permisos de administrador
@@ -121,14 +122,14 @@ if (import.meta.env.SSR) {
       <AdminHeader title={title} />
 
       <!-- Contenido -->
-      <main class="flex-1 overflow-y-auto p-3 md:p-6 bg-[var(--bg-dark)]">
+      <main class:list={['flex-1 overflow-y-auto bg-[var(--bg-dark)]', completa ? 'lg:p-6' : 'p-3 md:p-6']}>
         <div class="w-full h-full mx-auto">
           <slot />
         </div>
       </main>
 
       <!-- Footer sutil - más compacto en móvil -->
-      <footer class="py-2 md:py-4 px-3 md:px-6 bg-[var(--bg-dark)] border-t border-[var(--accent)]">
+      <footer class:list={['py-2 md:py-4 px-3 md:px-6 bg-[var(--bg-dark)] border-t border-[var(--accent)]', completa && 'hidden lg:block']}>
         <p class="text-center text-xs md:text-sm text-[var(--text-light)]">
           &copy; {new Date().getFullYear()} Broquelizate
         </p>
