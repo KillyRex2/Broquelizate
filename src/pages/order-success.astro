@@ -117,6 +117,7 @@ try {
       
       orderDetails = {
         orderId: orderData.orderNumber,
+        createdAt: orderData.createdAt,
         date: formatDate(orderData.createdAt, { year: 'numeric', month: 'long', day: 'numeric' }),
         products: orderData.items.map((item: any) => ({
           id: item.productId, name: item.productName, price: item.price, quantity: item.quantity,
@@ -480,7 +481,7 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
                   {!orderDetails.vistaLimitada && pagado && (
                   <button id="download-invoice" class="action-btn">
                     <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                    <span>Descargar ticket</span>
+                    <span>Ver ticket</span>
                   </button>
                   )}
                   {orderDetails.trackingNumber && (
@@ -814,7 +815,7 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
 </style>
 
 <script>
-  import { generateAndPrintTicket } from '@/services/ticketGenerator';
+  import { verTicket } from '@/services/ticket-viewer';
   import { clearCartStore } from '@/store';
   import { enviarCompraUnaVez } from '@/utils/meta-pixel';
 
@@ -856,26 +857,28 @@ const totalItems = orderDetails?.products.reduce((s, p) => s + p.quantity, 0) ||
     } catch { /* medir no puede romper la pagina de "gracias por tu compra" */ }
   }
 
-  async function handlePrintTicket() {
-    const btn = document.getElementById('download-invoice') as HTMLButtonElement;
-    const el = document.getElementById('order-details-data');
-    if (!btn || !el) return;
-    const od = JSON.parse(el.textContent || '{}');
-    if (!od.products || !od.orderId) { alert('No se encontraron los detalles.'); return; }
-    const orig = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span>Generando...</span>';
-    try {
-      await generateAndPrintTicket(
-        od.products.map((p: any) => ({ ...p, displayName: p.variantDescription ? `${p.name} (${p.variantDescription})` : p.name })),
-        od.total, od.orderId, od.paymentMethod,
-        { name: "Broquelizate La Laguna", address: "Bravo 222, Colonia Centro, Gómez Palacio, Dgo.", phone: "528714617696" }
-      );
-    } catch (err) { console.error('Error ticket:', err); alert('No se pudo generar el ticket: ' + (err instanceof Error ? err.message : String(err))); }
-    finally { btn.disabled = false; btn.innerHTML = orig; }
+  function abrirTicket() {
+    const od = JSON.parse(document.getElementById('order-details-data')?.textContent || '{}');
+    if (!od.orderId || !od.products?.length) return;
+    verTicket({
+      folio: od.orderId,
+      fecha: od.createdAt,
+      tienda: { nombre: 'Broquelizate La Laguna', direccion: 'Bravo 222, Colonia Centro, Gómez Palacio, Dgo.', telefono: '+52 871 461 7696' },
+      productos: od.products.map((p: any) => ({
+        name: p.variantDescription ? `${p.name} (${p.variantDescription})` : p.name,
+        price: p.price,
+        quantity: p.quantity,
+        engraving: p.engraving,
+      })),
+      envio: od.shipping?.cost,
+      total: od.total,
+      metodoDePago: od.paymentMethod,
+    }, { titulo: 'Tu ticket', mensaje: `Pedido #${od.orderId}` });
   }
 
   document.addEventListener('astro:page-load', () => {
     const b = document.getElementById('download-invoice');
-    if (b) b.onclick = handlePrintTicket;
+    if (b) b.onclick = abrirTicket;
     medirCompra();
   });
 </script>

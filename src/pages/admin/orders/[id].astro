@@ -156,6 +156,7 @@ const sinPagar = estaSinPagar(order.status);
   {/* Datos para gestión de envíos */}
   <div id="order-data" style="display:none;"
     data-order-id={order.id}
+    data-created-at={order.createdAt ? new Date(order.createdAt).toISOString() : ''}
     data-status={order.status}
     data-client-name={order.clientId ? clientName : ''}
     data-tracking-number={order.trackingNumber}
@@ -181,7 +182,7 @@ const sinPagar = estaSinPagar(order.status);
       <div class="oh-actions">
         <button id="print-ticket-btn" class="btn btn-gold">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-          Imprimir Ticket
+          Ver ticket
         </button>
         <a href="/admin/orders" class="btn btn-ghost">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
@@ -861,7 +862,7 @@ const sinPagar = estaSinPagar(order.status);
   </style>
 
   <script>
-    import { generateAndPrintTicket } from '@/services/ticketGenerator';
+    import { verTicket } from '@/services/ticket-viewer';
     import { actions } from 'astro:actions';
     // Diálogos propios: SweetAlert2 pierde su CSS con View Transitions y
     // termina saliendo sin estilos en una esquina.
@@ -900,36 +901,24 @@ const sinPagar = estaSinPagar(order.status);
 
       const printBtn = document.getElementById('print-ticket-btn');
       printBtn?.addEventListener('click', () => {
-        const storeInfo = {
-          name: 'Broquelizate',
-          address: 'Calle Escobedo esquina con Calle Bravo (segundo piso), Colonia Centro, Gómez Palacio, Durango.',
-          phone: '528 714 617696',
-        };
+        const datos = (document.getElementById('order-data') as HTMLElement | null)?.dataset;
+        // El envío va en su propio renglón: como "monto agregado" no se entendía.
+        const envio = Math.min(Number(datos?.paidCost) || 0, additionalChargesValue);
 
-        // Solo el nombre: el adeudo que se ve hoy no es el que tenía el
-        // cliente el día de la venta, y ponerlo en una reimpresión haría
-        // que el papel contradiga al pedido.
-        const nombreCliente = (document.getElementById('order-data') as HTMLElement | null)?.dataset.clientName || '';
-
-        generateAndPrintTicket(
-          products,
+        verTicket({
+          folio: orderNumber,
+          fecha: datos?.createdAt,
+          productos: products,
           total,
-          orderNumber,
-          paymentMethod,
-          storeInfo,
-          discountValue,
-          additionalChargesValue,
-          undefined,
-          undefined,
-          undefined,
-          additionalChargeDetail,
-          nombreCliente ? { name: nombreCliente } : null
-        ).catch((e: unknown) => {
-          Alert.error(
-            'No se pudo generar el ticket',
-            e instanceof Error ? e.message : String(e),
-          );
-        });
+          metodoDePago: paymentMethod,
+          descuento: discountValue,
+          envio,
+          montoAgregado: Math.round((additionalChargesValue - envio) * 100) / 100,
+          detalleDelMonto: additionalChargeDetail,
+          // Solo el nombre: el adeudo de hoy no es el que tenía el día de la venta,
+          // y en una reimpresión el papel contradiría al pedido.
+          cliente: datos?.clientName ? { name: datos.clientName } : null,
+        }, { titulo: 'Ticket', mensaje: `Orden #${orderNumber}` });
       });
 
       // 2. GESTIÓN DE ENVÍOS

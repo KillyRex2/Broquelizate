@@ -174,7 +174,7 @@ const categories = Array.from(new Set(allProducts.map(p => p.category).filter(Bo
     }
   })();
 </script>
-<div class="pos-theme pos-container flex bg-[var(--pos-bg)] font-sans text-[var(--pos-txt)] rounded-lg relative h-screen overflow-hidden" data-astro-transition-persist="pos-main">
+<div class="pos-theme pos-container flex bg-[var(--pos-bg)] font-sans text-[var(--pos-txt)] relative h-full overflow-hidden lg:h-screen lg:rounded-lg" data-astro-transition-persist="pos-main">
   <!-- Luz de fondo: los mismos orbes del dashboard -->
   <div class="pos-ambient" aria-hidden="true">
     <span class="orb-gold"></span>
@@ -182,11 +182,12 @@ const categories = Array.from(new Set(allProducts.map(p => p.category).filter(Bo
     <span class="orb-grid"></span>
   </div>
   <!-- Backdrop del carrito móvil -->
-  <div id="cart-backdrop" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-30 hidden lg:hidden transition-opacity duration-300"></div>
+  <div id="cart-backdrop" class="absolute inset-0 bg-black/50 z-30 hidden lg:hidden"></div>
 
-  <main class="flex-1 flex flex-col p-3 md:p-4 lg:p-6 bg-[var(--pos-bg)] rounded-lg min-h-0 overflow-hidden">
-    <header class="mb-3 flex flex-col gap-3 flex-shrink-0">
-      <div class="flex items-center justify-between">
+  <main class="flex-1 min-w-0 flex flex-col p-3 md:p-4 lg:p-6 bg-[var(--pos-bg)] lg:rounded-lg min-h-0 overflow-hidden">
+    <header class="mb-2.5 lg:mb-3 flex flex-col gap-2.5 lg:gap-3 flex-shrink-0">
+      {/* En el celular el título sobra: ese renglón es una fila más de productos. */}
+      <div class="hidden lg:flex items-center justify-between">
         <div class="flex items-center gap-3">
           <h1 class="text-xl md:text-2xl font-bold text-[var(--pos-txt)]">Broqueventa</h1>
           <button type="button" class="pos-theme-toggle" title="Cambiar entre claro y oscuro" aria-label="Cambiar entre claro y oscuro">
@@ -197,32 +198,34 @@ const categories = Array.from(new Set(allProducts.map(p => p.category).filter(Bo
             0 productos
           </span>
         </div>
-        <!-- Botón carrito móvil -->
-        <button id="mobile-cart-toggle" class="lg:hidden bg-gradient-to-r from-amber-500 to-orange-500 text-white px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 font-semibold hover:shadow-xl transition-all duration-300 active:scale-95">
-          <Icon name="mdi:cart" class="h-5 w-5" />
-          <span id="mobile-cart-count" class="bg-[var(--pos-raised)] text-[var(--pos-warn)] rounded-full px-2 py-0.5 text-xs font-bold min-w-[1.5rem]">0</span>
-        </button>
       </div>
       
       <!-- Filtros con data-astro-transition-persist para mantener estado -->
-      <div class="flex flex-col sm:flex-row gap-2 md:gap-3" data-astro-transition-persist="pos-filters">
+      <div class="flex gap-2 md:gap-3" data-astro-transition-persist="pos-filters">
         <div class="relative flex-grow group">
           <Icon name="mdi:magnify" class="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 h-4 w-4 md:h-5 md:w-5 text-[var(--pos-txt-3)] group-focus-within:text-[var(--pos-warn)] transition-colors" />
           <input
             type="text"
+            inputmode="search"
+            enterkeyhint="search"
             id="search-input"
             placeholder="Buscar producto o SKU..."
             autocomplete="off"
             class="w-full rounded-xl border-2 border-[var(--pos-line)] bg-[var(--pos-raised)] py-2.5 md:py-3 pl-10 md:pl-12 pr-10 focus:border-amber-500 focus:ring-0 text-sm md:text-base transition-all duration-200 shadow-sm hover:border-[var(--pos-line)]"
           />
           <!-- Botón limpiar búsqueda -->
-          <button id="clear-search" class="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--pos-txt-3)] hover:text-[var(--pos-txt-2)] hidden transition-colors p-1 rounded-full hover:bg-[var(--pos-bg)]">
+          <button id="clear-search" aria-label="Borrar búsqueda" class="absolute right-1.5 lg:right-3 top-1/2 -translate-y-1/2 text-[var(--pos-txt-3)] hover:text-[var(--pos-txt-2)] hidden transition-colors p-2 lg:p-1 rounded-full hover:bg-[var(--pos-bg)]">
             <Icon name="mdi:close-circle" class="h-5 w-5" />
           </button>
         </div>
         
-        <div class="relative">
-          <select id="category-filter" class="w-full sm:w-auto appearance-none rounded-xl border-2 border-[var(--pos-line)] bg-[var(--pos-raised)] py-2.5 md:py-3 pl-4 pr-10 focus:border-amber-500 focus:ring-0 text-sm md:text-base transition-all duration-200 cursor-pointer shadow-sm hover:border-[var(--pos-line)] min-w-[180px]">
+        <button type="button" class="pos-theme-toggle pos-tema-celular" aria-label="Cambiar entre claro y oscuro">
+          <Icon name="mdi:weather-night" class="icono-oscuro h-5 w-5" />
+          <Icon name="mdi:white-balance-sunny" class="icono-claro h-5 w-5" />
+        </button>
+
+        <div class="relative hidden lg:block">
+          <select id="category-filter" class="appearance-none rounded-xl border-2 border-[var(--pos-line)] bg-[var(--pos-raised)] py-2.5 md:py-3 pl-4 pr-10 focus:border-amber-500 focus:ring-0 text-sm md:text-base transition-all duration-200 cursor-pointer shadow-sm hover:border-[var(--pos-line)] min-w-[180px]">
             <option value="all">Todas las categorías</option>
             {categories.map(category => (
               <option value={category}>{category}</option>
@@ -232,14 +235,21 @@ const categories = Array.from(new Set(allProducts.map(p => p.category).filter(Bo
         </div>
         
         <!-- Botón reset filtros -->
-        <button id="reset-filters" class="hidden sm:flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[var(--pos-txt-2)] bg-[var(--pos-raised)] border-2 border-[var(--pos-line)] rounded-xl hover:bg-[var(--pos-bg)] hover:border-[var(--pos-line)] transition-all duration-200 shadow-sm">
+        <button id="reset-filters" class="hidden lg:flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[var(--pos-txt-2)] bg-[var(--pos-raised)] border-2 border-[var(--pos-line)] rounded-xl hover:bg-[var(--pos-bg)] hover:border-[var(--pos-line)] transition-all duration-200 shadow-sm">
           <Icon name="mdi:filter-remove" class="h-4 w-4" />
           <span class="hidden md:inline">Limpiar</span>
         </button>
       </div>
       
+      {/* Categorías a un toque. En computadora sigue la lista desplegable. */}
+      <div id="category-chips" class="pos-categorias" role="group" aria-label="Categorías">
+        {['all', ...categories].map(c => (
+          <button type="button" data-categoria={c} aria-pressed={c === 'all' ? 'true' : 'false'}>{c === 'all' ? 'Todas' : c}</button>
+        ))}
+      </div>
+
       <!-- Chips de filtros activos -->
-      <div id="active-filters" class="hidden flex-wrap gap-2"></div>
+      <div id="active-filters" class="hidden flex-wrap gap-2 max-lg:!hidden"></div>
     </header>
     
     <!-- Contenedor de productos con scroll -->
@@ -289,7 +299,7 @@ const categories = Array.from(new Set(allProducts.map(p => p.category).filter(Bo
 
       <!-- Grid de productos -->
       <div id="product-grid"
-           class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 p-3 overflow-y-auto h-full product-scroll"
+           class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2 p-2 lg:gap-3 lg:p-3 overflow-y-auto overscroll-contain h-full product-scroll"
            style="align-content: start;">
         <!-- Esqueleto servido desde el servidor: se ve de inmediato, antes de
              que llegue el JavaScript, y el primer render de la rejilla lo
@@ -306,108 +316,108 @@ const categories = Array.from(new Set(allProducts.map(p => p.category).filter(Bo
         ))}
       </div>
     </div>
+
+    {/* La venta en curso, siempre a la vista. Agregar un producto ya no abre el
+        carrito encima: se pueden ir tocando varios seguidos. */}
+    <button type="button" id="mobile-cart-toggle" class="pos-barra-venta">
+      <span class="pos-barra-icono"><Icon name="mdi:cart" class="h-5 w-5" /><b id="mobile-cart-count">0</b></span>
+      <span class="flex-1 text-left">Ver venta</span>
+      <span id="mobile-cart-total">$0.00</span>
+      <Icon name="mdi:chevron-right" class="h-5 w-5 opacity-80" />
+    </button>
   </main>
   
   <!-- Modal de Variantes Responsive -->
-  <div id="variant-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden z-50 flex items-center justify-center p-3 md:p-4 transition-opacity duration-300">
-    <div class="bg-[var(--pos-raised)] rounded-2xl w-full max-w-3xl max-h-[90vh] md:max-h-[85vh] overflow-hidden shadow-2xl animate-slideUp">
+  <div id="variant-modal" class="absolute lg:fixed inset-0 bg-black/60 hidden z-50 flex items-end sm:items-center justify-center pt-6 sm:p-4">
+    <div class="flex flex-col bg-[var(--pos-raised)] rounded-t-2xl sm:rounded-2xl w-full max-w-3xl max-h-full lg:max-h-[85vh] overflow-hidden shadow-2xl animate-slideUp">
       <!-- Header -->
-      <div class="p-4 md:p-6 border-b bg-gradient-to-r from-amber-50 to-orange-50">
+      <div class="flex-shrink-0 p-4 md:p-6 border-b border-[var(--pos-line)] bg-amber-500/10">
         <div class="flex items-start justify-between gap-3">
           <div class="flex-1 min-w-0">
             <h2 class="text-lg md:text-2xl font-bold text-[var(--pos-txt)] truncate" id="modal-product-name">Seleccionar Variante</h2>
             <p class="text-xs md:text-sm text-[var(--pos-txt-2)] mt-1" id="modal-product-description">Elige la variante</p>
           </div>
-          <button id="close-modal" class="text-[var(--pos-txt-3)] hover:text-[var(--pos-txt-2)] transition-colors flex-shrink-0 p-2 hover:bg-[var(--pos-raised)] rounded-full">
+          <button id="close-modal" aria-label="Cerrar" class="text-[var(--pos-txt-3)] hover:text-[var(--pos-txt-2)] transition-colors flex-shrink-0 p-2 hover:bg-[var(--pos-raised)] rounded-full">
             <Icon name="mdi:close" class="h-5 w-5 md:h-6 md:w-6" />
           </button>
         </div>
       </div>
       
       <!-- Contenido -->
-      <div class="p-4 md:p-6 overflow-y-auto max-h-[calc(90vh-8rem)] md:max-h-[60vh] bg-[var(--pos-bg)] product-scroll">
-        <div id="variant-list" class="grid gap-3 md:gap-4"></div>
+      <div class="min-h-0 flex-1 p-3 md:p-6 overflow-y-auto overscroll-contain bg-[var(--pos-bg)] product-scroll">
+        <div id="variant-list" class="grid gap-2.5 md:gap-4"></div>
       </div>
     </div>
   </div>
   
-  <!-- Carrito Lateral -->
-  <aside id="cart-drawer" class="fixed lg:relative right-0 top-0 lg:top-auto flex w-full sm:w-96 lg:w-full lg:max-w-sm flex-col border-l border-[var(--pos-line)] bg-[var(--pos-raised)] shadow-2xl lg:shadow-lg overflow-hidden z-40 transform translate-x-full lg:translate-x-0 transition-transform duration-300 ease-out" style="height: 100vh; max-height: 100vh;">
+  <!-- Carrito Lateral.
+       En el celular va DENTRO del POS (absolute) y no sobre la ventana (fixed):
+       así no queda tapado por la barra de Admin ni se mete debajo de la barra de
+       Safari, que escondía "Ir al Pago". -->
+  <aside id="cart-drawer" class="absolute inset-y-0 right-0 lg:relative flex w-full sm:w-96 lg:w-full lg:max-w-sm flex-col border-l border-[var(--pos-line)] bg-[var(--pos-raised)] shadow-2xl lg:shadow-lg overflow-hidden z-40 transform translate-x-full lg:translate-x-0 transition-transform duration-300 ease-out">
     <!-- Header del carrito -->
-    <div class="flex flex-col border-b bg-[var(--pos-raised)] sticky top-0 z-10 shadow-sm">
-      <div class="flex items-center justify-between p-3 md:p-4">
-        <div class="flex items-center gap-2">
-          <h2 class="text-lg md:text-xl font-bold text-[var(--pos-txt)]">Orden Actual</h2>
-          <span id="cart-item-count" class="bg-amber-500/15 text-[var(--pos-warn)] text-xs font-bold px-2 py-0.5 rounded-full">0</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <button id="admin-clear-cart-btn-desktop" class="hidden lg:flex items-center gap-1 text-xs md:text-sm font-medium text-[var(--pos-danger)] hover:text-[var(--pos-danger)] transition-colors px-2 py-1 hover:bg-red-500/10 rounded-lg">
-            <Icon name="mdi:delete-outline" class="h-4 w-4" />
-            Vaciar
-          </button>
-          <button id="close-cart-mobile" class="lg:hidden text-[var(--pos-txt-2)] hover:text-[var(--pos-txt)] p-1.5 hover:bg-[var(--pos-bg)] rounded-lg transition-colors">
-            <Icon name="mdi:close" class="h-6 w-6" />
-          </button>
-        </div>
-      </div>
-      
-      <!-- Botones móvil -->
-      <div class="lg:hidden border-t border-[var(--pos-line)] grid grid-cols-2 gap-2 p-2">
-        <button id="back-to-products-mobile" class="flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium text-[var(--pos-warn)] bg-amber-500/10 hover:bg-amber-500/15 rounded-lg transition-colors">
-          <Icon name="mdi:arrow-left" class="h-5 w-5" />
-          <span>Seguir</span>
-        </button>
-        <button id="admin-clear-cart-btn" class="flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium text-[var(--pos-danger)] bg-red-500/10 hover:bg-red-500/20 rounded-lg transition-colors">
-          <Icon name="mdi:delete-outline" class="h-5 w-5" />
-          <span>Vaciar</span>
-        </button>
-      </div>
+    <div class="flex flex-shrink-0 items-center gap-2 border-b border-[var(--pos-line)] bg-[var(--pos-raised)] p-2 lg:p-4 z-10 shadow-sm">
+      <button type="button" id="back-to-products-mobile" aria-label="Seguir vendiendo" class="lg:hidden flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl text-[var(--pos-txt)] active:bg-[var(--pos-bg)]">
+        <Icon name="mdi:arrow-left" class="h-6 w-6" />
+      </button>
+      <h2 class="text-lg md:text-xl font-bold text-[var(--pos-txt)]">Venta actual</h2>
+      <span id="cart-item-count" class="bg-amber-500/15 text-[var(--pos-warn)] text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+      <button type="button" id="admin-clear-cart-btn" class="ml-auto flex items-center gap-1 text-sm font-medium text-[var(--pos-danger)] transition-colors px-3 py-2.5 lg:px-2 lg:py-1 hover:bg-red-500/10 rounded-lg">
+        <Icon name="mdi:delete-outline" class="h-4 w-4" />
+        Vaciar
+      </button>
     </div>
-    
-    <ul id="cart-items-list" class="flex-1 space-y-2 md:space-y-3 overflow-y-auto p-3 md:p-4 bg-[var(--pos-bg)] product-scroll">
-      <div id="cart-placeholder" class="flex h-full flex-col items-center justify-center text-center text-[var(--pos-txt-3)] py-12">
-        <div class="w-16 h-16 rounded-full bg-[var(--pos-bg)] flex items-center justify-center mb-3">
+
+    <!-- Lo que se va a cobrar. En el celular se desplaza todo junto; en
+         computadora solo la lista, con los agregados fijos abajo. -->
+    <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain lg:flex lg:flex-col lg:overflow-hidden bg-[var(--pos-bg)] product-scroll">
+      <div id="cart-placeholder" class="flex lg:flex-1 flex-col items-center justify-center text-center text-[var(--pos-txt-3)] py-10">
+        <div class="w-16 h-16 rounded-full bg-[var(--pos-raised)] flex items-center justify-center mb-3">
           <Icon name="mdi:cart-outline" class="h-8 w-8" />
         </div>
         <p class="text-sm md:text-base font-medium">Carrito vacío</p>
         <p class="text-xs text-[var(--pos-txt-3)] mt-1">Agrega productos para comenzar</p>
       </div>
-    </ul>
-    
-    <div class="border-t bg-[var(--pos-raised)] p-3 md:p-4 sticky bottom-0 shadow-up">
-      <div class="space-y-2 text-sm md:text-base">
+      <ul id="cart-items-list" class="space-y-2 md:space-y-3 p-3 md:p-4 lg:flex-1 lg:min-h-0 lg:overflow-y-auto product-scroll empty:hidden"></ul>
+
+      <!-- Productos momentáneos: lo que se vende sin estar en el catálogo.
+           Van ARRIBA de los montos adicionales porque son parte de lo que
+           el cliente compra, no un cargo al pie de la cuenta. -->
+      <div class="flex-shrink-0 px-3 pb-3 md:px-4 space-y-2 text-sm lg:border-t border-[var(--pos-line)] lg:pt-2.5 [&:not(:has(li))]:hidden">
+        <div id="adhoc-block" class="hidden space-y-1.5">
+          <span id="adhoc-label" class="text-[var(--pos-txt-2)]">Producto momentáneo</span>
+          <ul id="adhoc-list" class="space-y-1.5 lg:max-h-32 lg:overflow-y-auto product-scroll"></ul>
+        </div>
+        <!-- Montos adicionales (servicios, cargos extra…). Puede haber varios -->
+        <div id="extra-block" class="hidden space-y-1.5">
+          <span id="extra-label" class="text-[var(--pos-txt-2)]">Monto adicional</span>
+          <ul id="extra-list" class="space-y-1.5 lg:max-h-32 lg:overflow-y-auto product-scroll"></ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="pos-pie-carrito flex-shrink-0 border-t border-[var(--pos-line)] lg:border-t-0 bg-[var(--pos-raised)] p-3 md:p-4 shadow-up">
+      <div class="mb-3 flex gap-2">
+        <button id="add-adhoc-btn" type="button" class="pos-agregar flex-[1.25]">+ Producto momentáneo</button>
+        <button id="add-extra-btn" type="button" class="pos-agregar flex-1">+ Monto adicional</button>
+      </div>
+      <div class="space-y-1.5 text-sm md:text-base">
         <div class="flex justify-between">
           <span class="text-[var(--pos-txt-2)]">Subtotal</span>
           <span id="subtotal-amount" class="font-medium text-[var(--pos-txt)]">$0.00</span>
         </div>
-
-        <!-- Productos momentáneos: lo que se vende sin estar en el catálogo.
-             Van ARRIBA de los montos adicionales porque son parte de lo que
-             el cliente compra, no un cargo al pie de la cuenta. -->
-        <div class="flex justify-between items-center">
-          <span id="adhoc-label" class="text-[var(--pos-txt-2)]">Producto momentáneo</span>
-          <button id="add-adhoc-btn" type="button" class="text-xs md:text-sm font-semibold text-[var(--pos-warn)] hover:underline">
-            + Agregar producto
-          </button>
+        <div id="extra-total-row" class="hidden justify-between">
+          <span class="text-[var(--pos-txt-2)]">Montos adicionales</span>
+          <span id="extra-total-amount" class="font-medium text-[var(--pos-ok)]"></span>
         </div>
-        <ul id="adhoc-list" class="hidden space-y-1.5 max-h-32 overflow-y-auto product-scroll"></ul>
-
-        <!-- Montos adicionales (servicios, cargos extra…). Puede haber varios -->
-        <div class="flex justify-between items-center">
-          <span id="extra-label" class="text-[var(--pos-txt-2)]">Monto adicional</span>
-          <button id="add-extra-btn" type="button" class="text-xs md:text-sm font-semibold text-[var(--pos-warn)] hover:text-[var(--pos-warn)] hover:underline">
-            + Agregar monto
-          </button>
-        </div>
-        <ul id="extra-list" class="hidden space-y-1.5 max-h-32 overflow-y-auto product-scroll"></ul>
-        <div class="flex justify-between text-base md:text-lg pt-2 border-t border-[var(--pos-line)]">
+        <div class="flex justify-between text-lg pt-1.5 border-t border-[var(--pos-line)]">
           <span class="font-bold text-[var(--pos-txt)]">Total</span>
           <span id="total-amount" class="font-bold text-[var(--pos-warn)]">$0.00</span>
         </div>
       </div>
       <button
         id="checkout-button"
-        class="mt-3 md:mt-4 w-full rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 py-3 md:py-3.5 text-sm md:text-base font-bold text-white shadow-lg transition-all duration-300 hover:shadow-xl hover:from-amber-600 hover:to-orange-600 disabled:cursor-not-allowed disabled:bg-none disabled:bg-[var(--pos-sunken)] disabled:text-[var(--pos-txt-3)] disabled:shadow-none active:scale-[0.98]"
+        class="mt-3 w-full rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 py-3.5 text-base font-bold text-white shadow-lg transition-all duration-300 hover:shadow-xl hover:from-amber-600 hover:to-orange-600 disabled:cursor-not-allowed disabled:bg-none disabled:bg-[var(--pos-sunken)] disabled:text-[var(--pos-txt-3)] disabled:shadow-none active:scale-[0.98]"
         disabled>
         <span class="flex items-center justify-center gap-2">
           <Icon name="mdi:credit-card-outline" class="h-5 w-5" />
@@ -419,7 +429,7 @@ const categories = Array.from(new Set(allProducts.map(p => p.category).filter(Bo
 
   <!-- Modal: producto momentáneo (nombre + precio + cantidad) -->
   <dialog id="adhoc-dialog" class="extra-dialog">
-    <form id="adhoc-form" class="bg-[var(--pos-raised)] rounded-2xl p-6 shadow-2xl w-full space-y-4" novalidate>
+    <form id="adhoc-form" class="bg-[var(--pos-raised)] rounded-2xl p-5 sm:p-6 shadow-2xl w-full space-y-4" novalidate>
       <div class="flex items-start justify-between gap-3">
         <div>
           <h3 id="adhoc-dialog-title" class="text-lg font-bold text-[var(--pos-txt)]">Agregar producto momentáneo</h3>
@@ -469,7 +479,7 @@ const categories = Array.from(new Set(allProducts.map(p => p.category).filter(Bo
 
   <!-- Modal: monto adicional con descripción -->
   <dialog id="extra-dialog" class="extra-dialog">
-    <form id="extra-form" class="bg-[var(--pos-raised)] rounded-2xl p-6 shadow-2xl w-full space-y-4" novalidate>
+    <form id="extra-form" class="bg-[var(--pos-raised)] rounded-2xl p-5 sm:p-6 shadow-2xl w-full space-y-4" novalidate>
       <div class="flex items-start justify-between gap-3">
         <div>
           <h3 id="extra-dialog-title" class="text-lg font-bold text-[var(--pos-txt)]">Agregar monto</h3>
@@ -524,6 +534,7 @@ import { navigate } from 'astro:transitions/client';
 import { Confirm, Toast, ImageViewer } from '@/utils/alerts';
 import { optimizeImage, IMG_WIDTH } from '@/utils/images';
 import { normalizeSearch } from '@/utils/search';
+import { pesos } from '@/utils/ticket';
 import { readPosExtras, savePosExtras, clearPosExtras, extrasTotal, POS_EXTRA_DESCRIPTION_MAX, POS_EXTRA_MAX_ITEMS, type PosExtraCharge } from '@/utils/pos-extra';
 import { readPosAdHoc, savePosAdHoc, clearPosAdHoc, adHocTotal, adHocLineTotal,
          POS_ADHOC_NAME_MAX, POS_ADHOC_MAX_ITEMS, POS_ADHOC_MAX_PRICE, POS_ADHOC_MAX_QTY,
@@ -641,7 +652,6 @@ function arrancarPOS() {
   const clearFiltersEmptyBtn = document.getElementById('clear-filters-empty');
   const activeFiltersContainer = document.getElementById('active-filters');
   const clearCartBtn = document.getElementById('admin-clear-cart-btn');
-  const clearCartBtnDesktop = document.getElementById('admin-clear-cart-btn-desktop');
   const variantModal = document.getElementById('variant-modal');
   const closeModalBtn = document.getElementById('close-modal');
   const modalProductName = document.getElementById('modal-product-name');
@@ -650,8 +660,11 @@ function arrancarPOS() {
   const cartDrawer = document.getElementById('cart-drawer');
   const cartBackdrop = document.getElementById('cart-backdrop');
   const mobileCartToggle = document.getElementById('mobile-cart-toggle');
-  const closeCartMobile = document.getElementById('close-cart-mobile');
   const mobileCartCount = document.getElementById('mobile-cart-count');
+  const mobileCartTotal = document.getElementById('mobile-cart-total');
+  const extraTotalRow = document.getElementById('extra-total-row');
+  const extraTotalAmount = document.getElementById('extra-total-amount');
+  const categoryChips = document.getElementById('category-chips');
   const backToProductsMobile = document.getElementById('back-to-products-mobile');
 
   // Restaurar valores en inputs
@@ -661,7 +674,7 @@ function arrancarPOS() {
   // Cargar carrito desde localStorage
   POSState.cart = JSON.parse(localStorage.getItem('admin-pos-cart') || '[]');
 
-  const formatCurrency = (value: number) => `$${Number(value).toFixed(2)}`;
+  const formatCurrency = pesos;
 
   // ==========================================
   // MONTOS ADICIONALES (antes estaba en el checkout del admin, y era uno solo)
@@ -700,7 +713,7 @@ function arrancarPOS() {
 
   function renderAdHoc(items: PosAdHocItem[] = readPosAdHoc()) {
     if (!adhocList) return;
-    adhocList.classList.toggle('hidden', items.length === 0);
+    document.getElementById('adhoc-block')?.classList.toggle('hidden', items.length === 0);
     if (adhocLabel) {
       adhocLabel.textContent = items.length > 1
         ? `Productos momentáneos (${formatCurrency(adHocTotal(items))})`
@@ -712,21 +725,21 @@ function arrancarPOS() {
     // interpretándose como HTML.
     adhocList.replaceChildren(...items.map((x, i) => {
       const li = document.createElement('li');
-      li.className = 'flex items-center gap-2 rounded-lg bg-amber-500/10 pl-2 pr-1 py-1';
+      li.className = 'flex items-center gap-1 rounded-lg bg-amber-500/10 pl-3 pr-1 py-1 lg:pl-2';
 
       const edit = document.createElement('button');
       edit.type = 'button';
       edit.dataset.adhocEdit = String(i);
       edit.title = 'Editar producto';
-      edit.className = 'flex min-w-0 flex-1 items-center justify-between gap-2 text-left';
+      edit.className = 'flex min-w-0 flex-1 items-center justify-between gap-2 py-2 lg:py-0 text-left';
 
       const nombre = document.createElement('span');
-      nombre.className = 'truncate text-xs text-[var(--pos-txt)]';
+      nombre.className = 'truncate text-sm lg:text-xs text-[var(--pos-txt)]';
       nombre.textContent = x.quantity > 1 ? `${x.quantity} × ${x.name}` : x.name;
       nombre.title = x.name;
 
       const precio = document.createElement('span');
-      precio.className = 'flex-shrink-0 text-xs md:text-sm font-semibold text-[var(--pos-warn)]';
+      precio.className = 'flex-shrink-0 text-sm font-semibold text-[var(--pos-warn)]';
       precio.textContent = formatCurrency(adHocLineTotal(x));
       edit.append(nombre, precio);
 
@@ -734,7 +747,7 @@ function arrancarPOS() {
       remove.type = 'button';
       remove.dataset.adhocRemove = String(i);
       remove.setAttribute('aria-label', `Quitar ${x.name}`);
-      remove.className = 'flex-shrink-0 rounded-md p-1 text-[var(--pos-txt-3)] hover:bg-red-500/10 hover:text-[var(--pos-danger)] transition-colors';
+      remove.className = 'flex-shrink-0 rounded-md p-3 lg:p-1 text-[var(--pos-txt-3)] hover:bg-red-500/10 hover:text-[var(--pos-danger)] transition-colors';
       remove.innerHTML = '<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>';
 
       li.append(edit, remove);
@@ -765,7 +778,8 @@ function arrancarPOS() {
     adhocError?.classList.add('hidden');
     updateAdhocPreview();
     adhocDialog.showModal();
-    setTimeout(() => adhocNameInput?.focus(), 50);
+    // Sin esperar: el iPhone solo abre el teclado si el foco llega en el mismo toque.
+    adhocNameInput?.focus();
   }
 
   const handleOpenAdhoc = (e: Event) => { e.preventDefault(); openAdhocDialog(null); };
@@ -816,6 +830,7 @@ function arrancarPOS() {
     editingAdhoc = null;
     adhocDialog?.close();
     renderCart();
+    document.getElementById('adhoc-block')?.scrollIntoView({ block: 'nearest' });
     Toast.success(esEdicion ? 'Producto actualizado' : 'Producto agregado',
       `${quantity > 1 ? `${quantity} × ` : ''}${name} · ${formatCurrency(Math.round(price * quantity * 100) / 100)}`);
   };
@@ -827,7 +842,7 @@ function arrancarPOS() {
 
   function renderExtras(extras: PosExtraCharge[] = readPosExtras()) {
     if (!extraList) return;
-    extraList.classList.toggle('hidden', extras.length === 0);
+    document.getElementById('extra-block')?.classList.toggle('hidden', extras.length === 0);
     if (extraLabel) {
       extraLabel.textContent = extras.length > 1
         ? `Montos adicionales (${formatCurrency(extrasTotal(extras))})`
@@ -838,19 +853,19 @@ function arrancarPOS() {
     // Se arma con DOM (no innerHTML) porque la descripción la escribe el usuario
     extraList.replaceChildren(...extras.map((x, i) => {
       const li = document.createElement('li');
-      li.className = 'flex items-center gap-2 rounded-lg bg-emerald-500/10 pl-2 pr-1 py-1';
+      li.className = 'flex items-center gap-1 rounded-lg bg-emerald-500/10 pl-3 pr-1 py-1 lg:pl-2';
 
       const edit = document.createElement('button');
       edit.type = 'button';
       edit.dataset.extraEdit = String(i);
       edit.title = 'Editar monto';
-      edit.className = 'flex min-w-0 flex-1 items-center justify-between gap-2 text-left';
+      edit.className = 'flex min-w-0 flex-1 items-center justify-between gap-2 py-2 lg:py-0 text-left';
       const desc = document.createElement('span');
-      desc.className = `truncate text-xs ${x.description ? 'text-[var(--pos-txt)]' : 'italic text-[var(--pos-txt-3)]'}`;
+      desc.className = `truncate text-sm lg:text-xs ${x.description ? 'text-[var(--pos-txt)]' : 'italic text-[var(--pos-txt-3)]'}`;
       desc.textContent = x.description || 'Sin descripción';
       desc.title = x.description;
       const amount = document.createElement('span');
-      amount.className = 'flex-shrink-0 text-xs md:text-sm font-semibold text-[var(--pos-ok)]';
+      amount.className = 'flex-shrink-0 text-sm font-semibold text-[var(--pos-ok)]';
       amount.textContent = `+${formatCurrency(x.amount)}`;
       edit.append(desc, amount);
 
@@ -858,7 +873,7 @@ function arrancarPOS() {
       remove.type = 'button';
       remove.dataset.extraRemove = String(i);
       remove.setAttribute('aria-label', `Quitar ${x.description || 'monto'}`);
-      remove.className = 'flex-shrink-0 rounded-md p-1 text-[var(--pos-txt-3)] hover:bg-red-500/10 hover:text-[var(--pos-danger)] transition-colors';
+      remove.className = 'flex-shrink-0 rounded-md p-3 lg:p-1 text-[var(--pos-txt-3)] hover:bg-red-500/10 hover:text-[var(--pos-danger)] transition-colors';
       remove.innerHTML = '<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>';
 
       li.append(edit, remove);
@@ -880,7 +895,7 @@ function arrancarPOS() {
     extraError?.classList.add('hidden');
     updateExtraCount();
     extraDialog.showModal();
-    setTimeout(() => extraAmountInput?.focus(), 50);
+    extraAmountInput?.focus();
   }
 
   const handleOpenExtra = (e: Event) => { e.preventDefault(); openExtraDialog(null); };
@@ -920,6 +935,7 @@ function arrancarPOS() {
     editingExtra = null;
     extraDialog?.close();
     renderCart();
+    document.getElementById('extra-block')?.scrollIntoView({ block: 'nearest' });
     Toast.success(isEdit ? 'Monto actualizado' : 'Monto agregado', `${formatCurrency(amount)}${description ? ` · ${description}` : ''}`);
   };
 
@@ -954,6 +970,7 @@ function arrancarPOS() {
       POSState.cart.reduce((sum, item) => sum + item.quantity, 0) +
       readPosAdHoc().reduce((sum, x) => sum + x.quantity, 0);
     if (mobileCartCount) mobileCartCount.textContent = totalItems.toString();
+    mobileCartToggle?.classList.toggle('vacia', totalItems === 0);
     if (cartItemCount) cartItemCount.textContent = totalItems.toString();
   }
 
@@ -1010,6 +1027,9 @@ function arrancarPOS() {
       activeFiltersContainer.classList.remove('flex');
     }
     
+    categoryChips?.querySelectorAll<HTMLElement>('button').forEach(b =>
+      b.setAttribute('aria-pressed', String(b.dataset.categoria === POSState.category)));
+
     // Mostrar/ocultar botón limpiar búsqueda
     if (clearSearchBtn) {
       clearSearchBtn.classList.toggle('hidden', !POSState.searchTerm);
@@ -1101,12 +1121,12 @@ function arrancarPOS() {
 
       return `
         <article
-          class="product-card pos-card pos-card-hover group cursor-pointer rounded-xl hover:border-amber-400 transition-all duration-200 overflow-hidden flex flex-col"
-          style="height: 280px;"
+          class="product-card pos-card pos-card-hover group cursor-pointer rounded-xl hover:border-amber-400 transition-all duration-200 overflow-hidden flex flex-col h-[236px] lg:h-[280px]"
           data-product-id="${product.id}"
           data-has-variants="${product.hasVariants}"
         >
-          <div class="relative bg-[var(--pos-bg)] flex-shrink-0" style="height: 140px;">
+          <div class="relative bg-[var(--pos-bg)] flex-shrink-0 h-[116px] lg:h-[140px]">
+            <span class="pos-van" hidden></span>
             ${outOfStockBadge}
             ${variantBadge}
             <img
@@ -1123,12 +1143,12 @@ function arrancarPOS() {
           </div>
           
           <div class="flex flex-col flex-1 p-2.5 border-t border-[var(--pos-line)]">
-            <h3 class="text-xs font-semibold text-[var(--pos-txt)] line-clamp-2 leading-tight group-hover:text-[var(--pos-warn)] transition-colors">${product.name}</h3>
-            <p class="text-[10px] text-[var(--pos-warn)] font-medium mt-0.5">${product.category || 'Sin categoría'}</p>
+            <h3 class="text-[13px] lg:text-xs font-semibold text-[var(--pos-txt)] line-clamp-2 leading-tight group-hover:text-[var(--pos-warn)] transition-colors">${product.name}</h3>
+            <p class="text-[11px] lg:text-[10px] text-[var(--pos-warn)] font-medium mt-0.5 truncate">${product.category || 'Sin categoría'}</p>
             <div class="flex-1"></div>
             <div class="mt-1.5 pt-1.5 border-t border-[var(--pos-line)]">
               <p class="text-sm font-bold text-[var(--pos-txt)]">${priceDisplay}</p>
-              <p class="text-[10px]">${stockIndicator}</p>
+              <p class="text-[11px] lg:text-[10px]">${stockIndicator}</p>
             </div>
           </div>
         </article>
@@ -1136,11 +1156,25 @@ function arrancarPOS() {
     }).join('');
   }
 
+  /** Cuántas piezas de cada producto van en la venta, sobre su tarjeta. */
+  function pintarCantidades() {
+    const van = new Map<string, number>();
+    for (const i of POSState.cart) van.set(i.productId, (van.get(i.productId) ?? 0) + i.quantity);
+    productGrid?.querySelectorAll<HTMLElement>('[data-product-id]').forEach(tarjeta => {
+      const n = van.get(tarjeta.dataset.productId!) ?? 0;
+      const marca = tarjeta.querySelector<HTMLElement>('.pos-van');
+      if (!marca) return;
+      marca.hidden = n === 0;
+      marca.textContent = `${n} en la venta`;
+    });
+  }
+
   function filterAndRender() {
     saveFilterState();
     updateActiveFilters();
     const filtered = filterProducts();
     renderProductGrid(filtered);
+    pintarCantidades();
   }
 
   function resetFilters() {
@@ -1173,34 +1207,31 @@ function arrancarPOS() {
              data-variant-id="${variant.id}"
              data-product-id="${product.id}"
              data-no-stock="${hasNoStock}">
-          <div class="flex flex-col sm:flex-row gap-3 md:gap-4">
-            <div class="relative flex-shrink-0 w-full sm:w-28 md:w-36">
+          <div class="flex items-center gap-3 md:gap-4">
+            <div class="relative flex-shrink-0">
               <img src="${variantImage}" 
                    alt="${variant.name}" 
-                   class="w-full h-44 sm:h-28 md:h-36 object-contain p-1.5 rounded-xl shadow-sm bg-[var(--pos-raised)] ring-1 ring-[var(--pos-line)] cursor-zoom-in variant-zoom-img"
+                   class="w-20 h-20 sm:w-28 sm:h-28 md:w-36 md:h-36 object-contain p-1 rounded-xl shadow-sm bg-[var(--pos-raised)] ring-1 ring-[var(--pos-line)] cursor-zoom-in variant-zoom-img"
                    loading="lazy"
                    decoding="async"
                    data-full-image="${variantFull}"
                    onerror="this.src='https://placehold.co/400x400/e2e8f0/4a5568?text=Sin+Imagen'">
-              ${hasDiscount ? `<span class="absolute top-1.5 right-1.5 bg-red-500 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full shadow-sm">Oferta</span>` : ''}
-              ${hasNoStock ? `<span class="absolute bottom-1.5 left-1.5 bg-orange-500 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full shadow-sm">Sin Stock</span>` : ''}
+              ${hasDiscount ? `<span class="absolute top-1 right-1 bg-red-500 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-full shadow-sm">Oferta</span>` : ''}
             </div>
             <div class="flex-1 min-w-0">
-              <h3 class="font-semibold text-[var(--pos-txt)] text-base md:text-lg truncate">${variant.name}</h3>
-              ${variant.sku ? `<p class="text-xs text-[var(--pos-txt-2)] mb-1">SKU: ${variant.sku}</p>` : ''}
-              <div class="flex items-center gap-2 mt-2">
-                <p class="text-xl md:text-2xl font-bold text-[var(--pos-warn)]">${formatCurrency(variant.finalPrice)}</p>
+              <h3 class="font-semibold text-[var(--pos-txt)] text-[15px] md:text-lg leading-snug line-clamp-2">${variant.name}</h3>
+              ${variant.sku ? `<p class="text-xs text-[var(--pos-txt-2)] truncate">SKU: ${variant.sku}</p>` : ''}
+              <div class="flex flex-wrap items-baseline gap-x-2 mt-1">
+                <p class="text-lg md:text-2xl font-bold text-[var(--pos-warn)]">${formatCurrency(variant.finalPrice)}</p>
                 ${hasDiscount ? `<span class="text-sm line-through text-[var(--pos-txt-3)]">${formatCurrency(product.price)}</span>` : ''}
               </div>
-              <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-3 mt-3">
-                <p class="text-sm ${variant.stock > 10 ? 'text-[var(--pos-ok)]' : variant.stock > 0 ? 'text-[var(--pos-warn)]' : 'text-[var(--pos-warn)]'} font-medium">
-                  ${variant.stock > 0 ? `${variant.stock} disponibles` : 'Sin stock'}
-                </p>
-                <button class="add-variant-btn w-full sm:w-auto sm:ml-auto px-4 py-2 bg-gradient-to-r ${hasNoStock ? 'from-orange-500 to-amber-500' : 'from-amber-500 to-orange-500'} text-white rounded-lg hover:from-amber-600 hover:to-orange-600 transition-all duration-200 shadow-md hover:shadow-lg font-medium text-sm active:scale-95">
-                  ${hasNoStock ? 'Agregar (sin stock)' : 'Agregar'}
-                </button>
-              </div>
+              <p class="text-xs md:text-sm font-medium ${variant.stock > 10 ? 'text-[var(--pos-ok)]' : 'text-[var(--pos-warn)]'}">
+                ${variant.stock > 0 ? `${variant.stock} disponibles` : 'Sin stock en sistema'}
+              </p>
             </div>
+            <button class="add-variant-btn flex-shrink-0 min-h-[44px] px-4 bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-xl hover:from-amber-600 hover:to-orange-600 transition-all duration-200 shadow-md hover:shadow-lg font-semibold text-sm active:scale-95">
+              Agregar
+            </button>
           </div>
         </div>
       `;
@@ -1302,10 +1333,6 @@ function arrancarPOS() {
     updateAndSaveCart();
     hideVariantModal();
     
-    if (window.innerWidth < 1024 && cartDrawer?.classList.contains('translate-x-full')) {
-      openMobileCart();
-    }
-    
     const addedItem = variantId ? 
       POSState.cart.find(i => i.productId === productId && i.variantId === variantId) :
       POSState.cart.find(i => i.productId === productId && !i.variantId);
@@ -1313,7 +1340,13 @@ function arrancarPOS() {
     const addedName = `${addedItem?.name ?? ''}${addedItem?.variantName ? ` - ${addedItem.variantName}` : ''}`;
     const addedDesc = `${addedName} · Cantidad: ${addedItem?.quantity ?? 1}`;
     if (addedItem?.outOfStock) Toast.warning('Agregado (sin stock en sistema)', addedDesc);
-    else Toast.success('Agregado', addedDesc);
+    else if (window.innerWidth >= 1024) Toast.success('Agregado', addedDesc);
+    // En el celular el aviso tapaba el buscador con cada toque: basta con que la
+    // barra de abajo dé un salto y la tarjeta diga cuántos van.
+    mobileCartToggle?.animate?.(
+      [{ transform: 'scale(1)' }, { transform: 'scale(1.035)' }, { transform: 'scale(1)' }],
+      { duration: 220, easing: 'ease-out' },
+    );
   }
 
   function renderCart() {
@@ -1326,7 +1359,7 @@ function arrancarPOS() {
         const displayName = item.variantName ? `${item.name} - ${item.variantName}` : item.name;
         
         return `
-          <li class="flex items-start gap-2 md:gap-3 text-xs md:text-sm p-2.5 md:p-3 rounded-xl transition-all duration-200 border-2 ${item.outOfStock ? 'border-orange-300 bg-orange-500/10' : 'border-[var(--pos-line)] bg-[var(--pos-raised)] hover:border-[var(--pos-line)]'} shadow-sm">
+          <li class="flex items-start gap-2.5 md:gap-3 text-sm p-2.5 md:p-3 rounded-xl transition-all duration-200 border-2 ${item.outOfStock ? 'border-orange-300 bg-orange-500/10' : 'border-[var(--pos-line)] bg-[var(--pos-raised)] hover:border-[var(--pos-line)]'} shadow-sm">
             <div class="h-14 w-14 md:h-16 md:w-16 rounded-lg bg-gradient-to-br from-[var(--pos-bg)] to-[var(--pos-raised)] flex items-center justify-center p-1 flex-shrink-0 overflow-hidden">
               <img src="${imageUrl}" 
                    alt="${displayName}" 
@@ -1334,11 +1367,11 @@ function arrancarPOS() {
                    onerror="this.src='https://placehold.co/400x400/f8f8f8/cbd5e1?text=Sin+Imagen'" />
             </div>
             <div class="flex-grow min-w-0">
-              <p class="font-medium text-[var(--pos-txt)] line-clamp-2 text-xs md:text-sm">${displayName}</p>
+              <p class="font-medium text-[var(--pos-txt)] line-clamp-2 text-sm">${displayName}</p>
               ${item.sku ? `<p class="text-[10px] md:text-xs text-[var(--pos-txt-2)] truncate">SKU: ${item.sku}</p>` : ''}
               ${item.outOfStock ? `<p class="text-[10px] md:text-xs text-[var(--pos-warn)] font-medium">⚠️ Sin stock</p>` : ''}
               <div class="flex items-center gap-1.5 md:gap-2 mt-2">
-                <button data-action="decr" data-index="${index}" class="qty-btn">
+                <button data-action="decr" data-index="${index}" aria-label="Quitar una pieza" class="qty-btn">
                   <svg xmlns="http://www.w3.org/2000/svg" class="h-2.5 w-2.5 md:h-3 md:w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M20 12H4" />
                   </svg>
@@ -1347,8 +1380,10 @@ function arrancarPOS() {
                        value="${item.quantity}" 
                        min="1" 
                        data-index="${index}" 
-                       class="w-10 md:w-14 border-2 rounded-lg bg-[var(--pos-raised)] text-center font-medium qty-input text-xs md:text-sm" />
-                <button data-action="incr" data-index="${index}" class="qty-btn">
+                       inputmode="numeric"
+                       aria-label="Cantidad"
+                       class="w-12 md:w-14 border-2 rounded-lg bg-[var(--pos-raised)] text-center font-medium qty-input text-sm" />
+                <button data-action="incr" data-index="${index}" aria-label="Agregar una pieza" class="qty-btn">
                   <svg xmlns="http://www.w3.org/2000/svg" class="h-2.5 w-2.5 md:h-3 md:w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
                   </svg>
@@ -1356,10 +1391,10 @@ function arrancarPOS() {
               </div>
             </div>
             <div class="text-right flex-shrink-0">
-              <p class="font-bold text-[var(--pos-txt)] text-xs md:text-sm">${formatCurrency(item.price * item.quantity)}</p>
+              <p class="font-bold text-[var(--pos-txt)] text-sm">${formatCurrency(item.price * item.quantity)}</p>
               <p class="text-[10px] md:text-xs text-[var(--pos-txt-2)]">${formatCurrency(item.price)} c/u</p>
             </div>
-            <button data-action="remove" data-index="${index}" class="remove-btn text-[var(--pos-txt-3)] hover:text-[var(--pos-danger)] p-0.5 md:p-1 transition-colors flex-shrink-0 hover:bg-red-500/10 rounded-lg">
+            <button data-action="remove" data-index="${index}" aria-label="Quitar ${displayName}" class="remove-btn text-[var(--pos-txt-3)] hover:text-[var(--pos-danger)] p-3 -m-2 lg:p-1 lg:m-0 transition-colors flex-shrink-0 hover:bg-red-500/10 rounded-lg">
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 md:h-5 md:w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
               </svg>
@@ -1387,6 +1422,10 @@ function arrancarPOS() {
     const subtotal = Math.round((subtotalCatalogo + adHocTotal(momentaneos)) * 100) / 100;
     subtotalAmount.textContent = formatCurrency(subtotal);
     totalAmount.textContent = formatCurrency(subtotal + extrasTotal(extras));
+    if (mobileCartTotal) mobileCartTotal.textContent = totalAmount.textContent;
+    if (extraTotalAmount) extraTotalAmount.textContent = `+${formatCurrency(extrasTotal(extras))}`;
+    extraTotalRow?.classList.toggle('hidden', extras.length === 0);
+    extraTotalRow?.classList.toggle('flex', extras.length > 0);
     renderExtras(extras);
     renderAdHoc(momentaneos);
 
@@ -1396,6 +1435,7 @@ function arrancarPOS() {
     checkoutButton.disabled = POSState.cart.length === 0 && momentaneos.length === 0;
     
     updateMobileCartCount();
+    pintarCantidades();
   }
 
   function updateQuantity(index: number, newQuantity: string | number) {
@@ -1456,6 +1496,16 @@ function arrancarPOS() {
     e.preventDefault();
     POSState.category = (e.target as HTMLSelectElement).value;
     filterAndRender();
+  };
+
+  const handleCategoryChip = (e: Event) => {
+    const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-categoria]');
+    if (!chip) return;
+    POSState.category = chip.dataset.categoria!;
+    if (categoryFilter) categoryFilter.value = POSState.category;
+    filterAndRender();
+    productGrid?.scrollTo(0, 0);
+    chip.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
   };
 
   const handleClearSearch = (e: Event) => {
@@ -1606,8 +1656,8 @@ function arrancarPOS() {
   };
   
   const handleKeyboard = (e: KeyboardEvent) => {
-    // Con el modal de monto abierto, Escape solo cierra ese modal
-    if (e.key === 'Escape' && !extraDialog?.open) {
+    // Con un diálogo abierto, Escape solo cierra ese diálogo
+    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
       if (!variantModal?.classList.contains('hidden')) {
         hideVariantModal();
       } else if (window.innerWidth < 1024 && !cartDrawer?.classList.contains('translate-x-full')) {
@@ -1623,11 +1673,6 @@ function arrancarPOS() {
   const handleMobileCartToggle = (e: Event) => {
     e.preventDefault();
     openMobileCart();
-  };
-
-  const handleCloseCartMobile = (e: Event) => {
-    e.preventDefault();
-    closeMobileCart();
   };
 
   const handleBackToProducts = (e: Event) => {
@@ -1656,6 +1701,7 @@ function arrancarPOS() {
   });
   clearSearchBtn?.addEventListener('click', handleClearSearch);
   categoryFilter?.addEventListener('change', handleCategoryChange);
+  categoryChips?.addEventListener('click', handleCategoryChip);
   resetFiltersBtn?.addEventListener('click', handleResetFilters);
   clearFiltersEmptyBtn?.addEventListener('click', handleResetFilters);
   activeFiltersContainer?.addEventListener('click', handleRemoveFilter);
@@ -1667,7 +1713,6 @@ function arrancarPOS() {
   cartItemsList?.addEventListener('click', handleCartClick);
   cartItemsList?.addEventListener('change', handleQuantityInput);
   clearCartBtn?.addEventListener('click', handleClearCart);
-  clearCartBtnDesktop?.addEventListener('click', handleClearCart);
   checkoutButton?.addEventListener('click', handleCheckout);
   addAdhocBtn?.addEventListener('click', handleOpenAdhoc);
   adhocList?.addEventListener('click', handleAdhocListClick);
@@ -1685,7 +1730,6 @@ function arrancarPOS() {
   extraCancelBtns.forEach(b => b?.addEventListener('click', handleCancelExtra));
   document.addEventListener('keydown', handleKeyboard);
   mobileCartToggle?.addEventListener('click', handleMobileCartToggle);
-  closeCartMobile?.addEventListener('click', handleCloseCartMobile);
   backToProductsMobile?.addEventListener('click', handleBackToProducts);
   cartBackdrop?.addEventListener('click', handleBackdropClick);
   window.addEventListener('resize', handleResize);
@@ -1695,6 +1739,7 @@ function arrancarPOS() {
     searchInput?.removeEventListener('input', handleSearchInput);
     clearSearchBtn?.removeEventListener('click', handleClearSearch);
     categoryFilter?.removeEventListener('change', handleCategoryChange);
+    categoryChips?.removeEventListener('click', handleCategoryChip);
     resetFiltersBtn?.removeEventListener('click', handleResetFilters);
     clearFiltersEmptyBtn?.removeEventListener('click', handleResetFilters);
     activeFiltersContainer?.removeEventListener('click', handleRemoveFilter);
@@ -1706,7 +1751,6 @@ function arrancarPOS() {
     cartItemsList?.removeEventListener('click', handleCartClick);
     cartItemsList?.removeEventListener('change', handleQuantityInput);
     clearCartBtn?.removeEventListener('click', handleClearCart);
-    clearCartBtnDesktop?.removeEventListener('click', handleClearCart);
     checkoutButton?.removeEventListener('click', handleCheckout);
     addExtraBtn?.removeEventListener('click', handleOpenExtra);
     extraList?.removeEventListener('click', handleExtraListClick);
@@ -1724,7 +1768,6 @@ function arrancarPOS() {
     if (extraDialog?.open) extraDialog.close();
     document.removeEventListener('keydown', handleKeyboard);
     mobileCartToggle?.removeEventListener('click', handleMobileCartToggle);
-    closeCartMobile?.removeEventListener('click', handleCloseCartMobile);
     backToProductsMobile?.removeEventListener('click', handleBackToProducts);
     cartBackdrop?.removeEventListener('click', handleBackdropClick);
     window.removeEventListener('resize', handleResize);
@@ -1974,5 +2017,80 @@ select:focus-visible {
   .qty-btn:active {
     transform: scale(0.9);
   }
+
+  /* Del tamaño del dedo: a 28px se tocaba el de al lado. */
+  .qty-btn { width: 2.5rem; height: 2.5rem; }
+  .qty-btn svg { width: 0.95rem; height: 0.95rem; }
+  .qty-input { height: 2.5rem; }
+}
+
+/* =============================================
+   EN EL CELULAR
+   ============================================= */
+
+/* Agregar algo fuera del catálogo: siempre a la vista, no al final de la lista. */
+.pos-agregar {
+  min-height: 42px; padding: 0 8px;
+  border: 1px dashed var(--pos-line-strong); border-radius: 12px;
+  color: var(--pos-warn); font-size: 0.82rem; font-weight: 600; white-space: nowrap;
+}
+.pos-agregar:hover { border-color: #f59e0b; background: rgba(245, 158, 11, 0.08); }
+.pos-agregar.hidden { display: none; }
+
+/* Cuántos van de este producto, sobre su foto. */
+.pos-van {
+  position: absolute; left: 6px; bottom: 6px; z-index: 10;
+  padding: 2px 8px; border-radius: 999px;
+  background: #15803d; color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 1.5; white-space: nowrap;
+}
+.pos-van[hidden] { display: none; }
+
+.pos-tema-celular { width: 46px; height: auto; }
+
+.pos-categorias {
+  display: flex; gap: 8px;
+  margin: 0 -0.75rem; padding: 0 0.75rem 2px;
+  overflow-x: auto; scrollbar-width: none;
+}
+.pos-categorias::-webkit-scrollbar { display: none; }
+.pos-categorias button {
+  flex-shrink: 0; min-height: 38px; padding: 0 14px;
+  border: 1px solid var(--pos-line-strong); border-radius: 999px;
+  background: var(--pos-raised); color: var(--pos-txt-2);
+  font-size: 0.85rem; font-weight: 600; white-space: nowrap;
+}
+.pos-categorias button[aria-pressed='true'] { border-color: transparent; background: #f59e0b; color: #1a1405; }
+
+.pos-barra-venta {
+  align-items: center; gap: 12px; flex-shrink: 0;
+  width: 100%; min-height: 54px; margin-top: 10px; padding: 0 12px 0 14px;
+  border-radius: 16px;
+  background: linear-gradient(90deg, #f59e0b, #f97316); color: #fff;
+  font-size: 1rem; font-weight: 700;
+  box-shadow: 0 10px 24px -10px rgba(249, 115, 22, 0.7);
+}
+/* Vacía se puede abrir igual: ahí se agregan los productos momentáneos. */
+.pos-barra-venta.vacia { background: var(--pos-raised); color: var(--pos-txt-2); border: 1px solid var(--pos-line-strong); box-shadow: none; }
+.pos-barra-icono { position: relative; display: grid; place-items: center; width: 30px; height: 30px; }
+.pos-barra-icono b {
+  position: absolute; top: -5px; right: -9px; min-width: 20px; padding: 0 5px;
+  border-radius: 999px; background: #fff; color: #b45309;
+  font-size: 12px; line-height: 20px; text-align: center;
+}
+.pos-barra-venta.vacia .pos-barra-icono b { display: none; }
+
+/* En computadora el carrito ya está al lado: nada de esto hace falta. */
+@media (min-width: 1024px) {
+  .pos-van, .pos-categorias, .pos-tema-celular, .pos-barra-venta { display: none; }
+}
+@media (max-width: 1023px) {
+  .pos-barra-venta { display: flex; }
+  .pos-pie-carrito { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+}
+
+/* Arriba y no al centro: así el teclado no tapa "Guardar". */
+@media (max-width: 640px) {
+  .extra-dialog { margin-top: 10px; }
 }
 </style>
