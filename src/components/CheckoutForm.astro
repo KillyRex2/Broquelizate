@@ -151,9 +151,11 @@ const productsData = products.map(p => {
             <div><h2 class="section-title">Método de pago</h2><p class="section-subtitle">Elige cómo deseas pagar</p></div>
           </div>
 
+          {/* Sin id a propósito: el navegador convierte cada id en variable global, y con
+              id="paypal" el SDK creía que ya estaba cargado y nunca pintaba sus botones. */}
           <div class="payment-methods">
             <label class="payment-option">
-              <input id="card" type="radio" name="payment-method" class="payment-radio" />
+              <input type="radio" name="payment-method" value="card" class="payment-radio" />
               <div class="payment-option-content">
                 <div class="payment-option-main">
                   <span class="payment-label">Tarjeta de crédito/débito</span>
@@ -163,14 +165,14 @@ const productsData = products.map(p => {
               </div>
             </label>
             <label class="payment-option">
-              <input id="paypal" type="radio" name="payment-method" class="payment-radio" />
+              <input type="radio" name="payment-method" value="paypal" class="payment-radio" />
               <div class="payment-option-content">
                 <div class="payment-option-main"><span class="payment-label">PayPal</span></div>
                 <div class="payment-check"><svg width="20" height="20" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg></div>
               </div>
             </label>
             <label class="payment-option">
-          <input id="mercadopago" type="radio" name="payment-method" class="payment-radio" />
+          <input type="radio" name="payment-method" value="mercadopago" class="payment-radio" />
           <div class="payment-option-content">
             <div class="payment-option-main">
               <span class="mp-logo">Mercado Pago</span>
@@ -465,6 +467,8 @@ const productsData = products.map(p => {
 .mp-button:hover:not(:disabled) { transform: translateY(-3px) scale(1.01); background: linear-gradient(140deg, rgba(255,255,255,0.35), transparent 45%), #00b1ea; }
 .mp-button:active:not(:disabled) { transform: scale(0.98); }
 .paypal-buttons { min-height: 150px; }
+.paypal-buttons :global(.paypal-aviso) { padding: 20px; text-align: center; color: #6b6b73; }
+.paypal-buttons :global(.paypal-aviso-error) { color: #b91c1c; }
 
 .security-badges { display: flex; justify-content: center; gap: 32px; flex-wrap: wrap; position: relative; z-index: 10; }
 .security-item { display: flex; align-items: center; gap: 8px; color: var(--txt-2); font-size: 0.85rem; }
@@ -889,9 +893,9 @@ const productsData = products.map(p => {
     const sm = document.querySelector('input[name="payment-method"]:checked') as HTMLInputElement; if (!sm) return;
     const cf = $('card-form'), pc = $('paypal-container'), mp = $('mercadopago-container');
     cf?.classList.add('hidden'); pc?.classList.add('hidden'); mp?.classList.add('hidden');
-    if (sm.id === 'card') { cf?.classList.remove('hidden'); initStripe(); }
-    else if (sm.id === 'paypal') { pc?.classList.remove('hidden'); initPayPal(); }
-    else if (sm.id === 'mercadopago') { mp?.classList.remove('hidden'); }
+    if (sm.value === 'card') { cf?.classList.remove('hidden'); initStripe(); }
+    else if (sm.value === 'paypal') { pc?.classList.remove('hidden'); initPayPal(); }
+    else if (sm.value === 'mercadopago') { mp?.classList.remove('hidden'); }
   }
 
   /** Referencia del último intento de cobro. La usa el servidor para no cobrar dos veces. */
@@ -932,16 +936,28 @@ const productsData = products.map(p => {
   }
 
   async function initPayPal() {
-    const c = $('paypal-button-container'); if (!c) return; c.innerHTML = '<div style="text-align:center;padding:20px;color:#85858c;">Cargando PayPal...</div>';
+    const c = $<HTMLDivElement>('paypal-button-container');
+    // Ya está o viene en camino: cambiar de opción y regresar no lo pide otra vez.
+    if (!c || c.dataset.paypal) return;
+    c.dataset.paypal = 'si';
+    c.innerHTML = '<p class="paypal-aviso">Cargando PayPal...</p>';
     try {
-      const pp = await loadScript({ clientId: import.meta.env.PUBLIC_PAYPAL_CLIENT_ID || "AcBeVZggGRidpLZa0RrTje-kNfh0Q6vhNY1H4qTVjFxaEHrF-ltd1D3erIxPNbjVrtUXjHM-5qsa8-3y", currency: "MXN", intent: "capture", commit: true, vault: false, components: "buttons", disableFunding: "venmo,giropay,sofort,sepa", locale: "es_MX" });
-      if (pp?.Buttons) renderPayPal(pp); else c.innerHTML = '<div style="color:#f87171;text-align:center;">PayPal no disponible</div>';
-    } catch { c.innerHTML = '<div style="color:#f87171;text-align:center;">Error PayPal</div>'; }
+      const clientId = import.meta.env.PUBLIC_PAYPAL_CLIENT_ID;
+      if (!clientId) throw new Error('falta PUBLIC_PAYPAL_CLIENT_ID');
+      const pp = await loadScript({ clientId, currency: "MXN", intent: "capture", commit: true, vault: false, components: "buttons", disableFunding: "venmo,giropay,sofort,sepa", locale: "es_MX" });
+      if (!pp?.Buttons) throw new Error('el SDK cargó sin botones');
+      c.innerHTML = '';
+      await renderPayPal(pp);
+    } catch (e) {
+      console.error('PayPal no se pudo mostrar:', e);
+      delete c.dataset.paypal; // al elegirlo de nuevo se vuelve a intentar
+      c.innerHTML = '<p class="paypal-aviso paypal-aviso-error">PayPal no está disponible por ahora. Elige otro método de pago.</p>';
+    }
   }
 
   function renderPayPal(pp: any) {
     let yaAvisado = false;
-    pp.Buttons({
+    return pp.Buttons({
       style: { layout: 'vertical', color: 'gold', shape: 'rect', label: 'paypal' },
       createOrder: async () => {
         yaAvisado = true; // cada salida de aquí ya le dice algo a la clienta
