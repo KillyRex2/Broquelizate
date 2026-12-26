@@ -57,35 +57,38 @@ const clientsList: Client[] = clientsData?.clients || [];
     }
   })();
 </script>
-<div class="pos-theme flex flex-col lg:flex-row min-h-screen lg:h-screen bg-[var(--pos-bg)] font-sans text-[var(--pos-txt)] rounded-lg relative lg:overflow-hidden">
+<div class="cobro pos-theme flex flex-col lg:flex-row min-h-full lg:h-screen bg-[var(--pos-bg)] font-sans text-[var(--pos-txt)] lg:rounded-lg relative lg:overflow-hidden">
   <!-- Luz de fondo: los mismos orbes del dashboard -->
   <div class="pos-ambient" aria-hidden="true">
     <span class="orb-gold"></span>
     <span class="orb-violet"></span>
     <span class="orb-grid"></span>
   </div>
-  <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 lg:overflow-y-auto space-y-6 lg:space-y-8">
-    <header class="flex items-center justify-between border-b border-[var(--pos-line)] pb-4">
-      <div class="flex items-center gap-3">
-        <h1 class="text-3xl font-extrabold text-[var(--pos-gold)] tracking-tight">Vender</h1>
+  <main class="cobro-datos lg:flex-1 lg:min-w-0 lg:p-8 lg:overflow-y-auto lg:space-y-8">
+    <header class="flex items-center justify-between lg:border-b border-[var(--pos-line)] lg:pb-4">
+      <div class="flex flex-1 items-center gap-2 lg:gap-3">
+        <a href="/admin/sale" aria-label="Volver a la venta" class="lg:hidden -ml-2 flex h-11 w-11 items-center justify-center rounded-xl text-[var(--pos-txt)] active:bg-[var(--pos-sunken)]">
+          <Icon name="mdi:arrow-left" class="h-6 w-6" />
+        </a>
+        <h1 class="text-2xl lg:text-3xl font-extrabold text-[var(--pos-gold)] tracking-tight max-lg:mr-auto">Cobrar</h1>
         <button type="button" class="pos-theme-toggle" title="Cambiar entre claro y oscuro" aria-label="Cambiar entre claro y oscuro">
           <svg class="icono-oscuro w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
           <svg class="icono-claro w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
         </button>
       </div>
-      <span id="header-total" class="text-3xl font-extrabold text-[var(--pos-txt)]">$0.00</span>
+      <span id="header-total" class="hidden lg:block text-3xl font-extrabold text-[var(--pos-txt)]">$0.00</span>
     </header>
 
     <!-- Cliente -->
-    <section class="pos-card rounded-xl p-6">
+    <section class="cobro-cliente pos-card rounded-xl p-4 lg:p-6">
       <div class="flex items-center justify-between">
-          <h2 class="text-xl font-semibold text-[var(--pos-txt)]">Cliente</h2>
-          <a href="/admin/customers?nuevo=1&volver=/admin/checkout" aria-label="Agregar nuevo cliente" class="bg-yellow-500/15 text-[var(--pos-gold)] hover:bg-yellow-500/25 rounded-full p-3 transition">
+          <h2 class="text-lg lg:text-xl font-semibold text-[var(--pos-txt)]">Cliente</h2>
+          <a href="/admin/customers?nuevo=1&volver=/admin/checkout" aria-label="Agregar nuevo cliente" class="bg-yellow-500/15 text-[var(--pos-gold)] hover:bg-yellow-500/25 rounded-full p-2.5 lg:p-3 transition">
               <Icon name="mdi:plus" class="h-6 w-6" />
           </a>
       </div>
-      <div class="mt-4">
-        <label for="client-select" class="block text-sm font-medium text-[var(--pos-txt)] mb-2">Seleccionar un cliente existente</label>
+      <div class="mt-2 lg:mt-4">
+        <label for="client-select" class="max-lg:sr-only block text-sm font-medium text-[var(--pos-txt)] mb-2">Seleccionar un cliente existente</label>
         <select id="client-select" class="w-full rounded-lg border border-[var(--pos-line)] p-3 focus:border-yellow-500 focus:ring-yellow-500 transition-shadow">
           <option value="">Cliente general (mostrador)</option>
           {clientsList.map(client => (
@@ -96,31 +99,31 @@ const clientsList: Client[] = clientsData?.clients || [];
     </section>
 
     <!-- Observación -->
-    <section class="pos-card rounded-xl p-6">
-      <h2 class="text-xl font-semibold text-[var(--pos-txt)] mb-4">Observación</h2>
+    <section class="cobro-observacion pos-card rounded-xl p-4 lg:p-6">
+      <h2 class="text-lg lg:text-xl font-semibold text-[var(--pos-txt)] mb-2 lg:mb-4">Observación</h2>
       <textarea
         id="observation"
         placeholder="Digite la observación aquí"
-        class="w-full h-24 rounded-lg border border-[var(--pos-line)] p-4 placeholder-[var(--pos-txt-3)] focus:border-yellow-500 focus:ring-yellow-500 transition-shadow"
+        class="w-full h-20 lg:h-24 rounded-lg border border-[var(--pos-line)] p-3 lg:p-4 placeholder-[var(--pos-txt-3)] focus:border-yellow-500 focus:ring-yellow-500 transition-shadow"
       ></textarea>
-      <div class="flex items-center mt-4">
+      <div class="flex items-center mt-2 lg:mt-4">
         <input
           type="checkbox"
           id="show-on-receipt"
           class="h-5 w-5 rounded border-[var(--pos-line)] text-[var(--pos-gold)] focus:ring-yellow-500"
         />
-        <label for="show-on-receipt" class="ml-2 text-[var(--pos-txt-2)]">Mostrar en el recibo</label>
+        <label for="show-on-receipt" class="py-1.5 pl-2 text-[var(--pos-txt-2)]">Mostrar en el ticket</label>
       </div>
     </section>
 
     <!-- Carrito -->
-    <details class="pos-card rounded-xl" open>
-      <summary class="flex items-center justify-between p-6 cursor-pointer list-none">
-        <h2 id="item-count" class="text-xl font-semibold text-[var(--pos-txt)]">0 Items</h2>
+    <details id="cobro-productos" class="cobro-productos pos-card rounded-xl" open>
+      <summary class="flex items-center justify-between p-4 lg:p-6 cursor-pointer list-none">
+        <h2 id="item-count" class="text-lg lg:text-xl font-semibold text-[var(--pos-txt)]">0 Items</h2>
         <Icon name="mdi:chevron-down" class="h-6 w-6 transition-transform" />
       </summary>
-      <div class="px-6 pb-6">
-        <ul id="cart-items-summary" class="space-y-4 border-t pt-4">
+      <div class="px-2 pb-2 lg:px-6 lg:pb-6">
+        <ul id="cart-items-summary" class="space-y-1 lg:space-y-4 border-t border-[var(--pos-line)] pt-2 lg:pt-4">
           <p class="text-[var(--pos-txt-2)] italic">El carrito está vacío.</p>
         </ul>
       </div>
@@ -128,11 +131,11 @@ const clientsList: Client[] = clientsData?.clients || [];
   </main>
 
   <!-- Aside Resumen y Pago -->
-  <aside class="w-full lg:max-w-md shrink-0 pos-card p-4 sm:p-6 lg:p-8 space-y-6 lg:space-y-8 rounded-lg lg:rounded-r-none pb-28 lg:pb-8">
+  <aside class="cobro-panel lg:w-full lg:max-w-md shrink-0 pos-card lg:p-8 lg:space-y-8 lg:rounded-l-lg">
     <!-- Resumen del pedido -->
-    <section class="space-y-6">
-      <h2 class="text-2xl font-extrabold text-[var(--pos-txt)]">Resumen del pedido</h2>
-      <div class="space-y-4 text-md">
+    <section class="cobro-resumen space-y-3 lg:space-y-6">
+      <h2 class="text-lg lg:text-2xl font-bold lg:font-extrabold text-[var(--pos-txt)]">Resumen del pedido</h2>
+      <div class="space-y-3 lg:space-y-4 text-md">
         <div class="flex justify-between">
           <span class="text-[var(--pos-txt-2)]">Subtotal de productos</span>
           <span id="summary-subtotal" class="font-semibold text-[var(--pos-gold)]">$0.00</span>
@@ -148,7 +151,7 @@ const clientsList: Client[] = clientsData?.clients || [];
         </div>
         <div id="discount-apply-row" class="flex justify-between items-center">
             <span class="text-[var(--pos-txt-2)]">Descuentos</span>
-            <button id="apply-discount-btn" class="font-semibold text-[var(--pos-gold)] hover:underline">Aplicar descuento</button>
+            <button id="apply-discount-btn" class="-my-2 py-2 font-semibold text-[var(--pos-gold)] hover:underline">Aplicar descuento</button>
         </div>
         <div id="discount-summary-row" class="flex justify-between items-center hidden">
             <span class="text-[var(--pos-txt-2)]">Descuento aplicado</span>
@@ -161,26 +164,28 @@ const clientsList: Client[] = clientsData?.clients || [];
         </div>
       </div>
       <div class="border-t border-[var(--pos-line)]"></div>
-      <div class="flex justify-between text-2xl">
+      <div class="flex justify-between text-xl lg:text-2xl">
         <span class="font-extrabold">Total</span>
         <span id="summary-total" class="font-extrabold text-[var(--pos-txt)]">$0.00</span>
       </div>
     </section>
 
     <!-- Método de pago -->
-    <section class="space-y-6">
-      <h2 class="text-2xl font-extrabold text-[var(--pos-txt)]">Método de pago</h2>
-      <div class="space-y-4">
+    <section class="cobro-pago space-y-3 lg:space-y-6">
+      <h2 class="text-lg lg:text-2xl font-bold lg:font-extrabold text-[var(--pos-txt)]">Método de pago</h2>
+      <div class="grid grid-cols-2 lg:grid-cols-1 gap-2.5 lg:gap-4">
         <!-- Efectivo -->
-        <label class="block pos-card pos-card-hover rounded-lg p-4 has-[:checked]:border-yellow-500 has-[:checked]:bg-yellow-500/10 transition-all">
+        <label class="cobro-efectivo max-lg:col-span-2 block pos-card pos-card-hover rounded-lg p-3.5 lg:p-4 has-[:checked]:border-yellow-500 has-[:checked]:bg-yellow-500/10 transition-all">
           <div class="flex items-center gap-4">
             <input type="radio" name="payment-method" value="Efectivo" id="cash-radio" class="h-5 w-5 focus:ring-yellow-500 text-[var(--pos-gold)]" checked />
             <Icon name="mdi:cash-multiple" class="h-6 w-6 text-[var(--pos-txt-2)]" />
             <span class="font-semibold text-[var(--pos-txt)]">Efectivo</span>
           </div>
-          <div class="mt-4 pl-10">
+          <div class="cobro-recibido mt-3 lg:mt-4 lg:pl-10">
             <input
               type="text"
+              inputmode="decimal"
+              autocomplete="off"
               id="amount-received"
               placeholder="Valor recibido"
               class="w-full rounded-lg border border-[var(--pos-line)] p-3 placeholder-[var(--pos-txt-3)] focus:border-yellow-500 focus:ring-yellow-500 transition-shadow"
@@ -197,20 +202,20 @@ const clientsList: Client[] = clientsData?.clients || [];
           </div>
         </label>
         <!-- Débito -->
-        <label class="flex items-center gap-4 pos-card pos-card-hover rounded-lg p-4 has-[:checked]:border-yellow-500 has-[:checked]:bg-yellow-500/10 transition-all">
+        <label class="flex items-center gap-3 lg:gap-4 pos-card pos-card-hover rounded-lg p-3.5 lg:p-4 has-[:checked]:border-yellow-500 has-[:checked]:bg-yellow-500/10 transition-all">
           <input type="radio" name="payment-method" value="Débito" class="h-5 w-5 focus:ring-yellow-500 text-[var(--pos-gold)]" />
           <Icon name="mdi:credit-card-outline" class="h-6 w-6 text-[var(--pos-txt-2)]" />
           <span class="font-semibold text-[var(--pos-txt)]">Débito</span>
         </label>
         <!-- Crédito -->
-        <label class="flex items-center gap-4 pos-card pos-card-hover rounded-lg p-4 has-[:checked]:border-yellow-500 has-[:checked]:bg-yellow-500/10 transition-all">
+        <label class="flex items-center gap-3 lg:gap-4 pos-card pos-card-hover rounded-lg p-3.5 lg:p-4 has-[:checked]:border-yellow-500 has-[:checked]:bg-yellow-500/10 transition-all">
           <input type="radio" name="payment-method" value="Crédito" class="h-5 w-5 focus:ring-yellow-500 text-[var(--pos-gold)]" />
           <Icon name="mdi:credit-card-outline" class="h-6 w-6 text-[var(--pos-txt-2)]" />
           <span class="font-semibold text-[var(--pos-txt)]">Crédito</span>
         </label>
         
         <!-- Venta a Crédito -->
-        <label id="credit-sale-label" class="block pos-card rounded-lg p-4 transition-all has-[:checked]:border-yellow-500 has-[:checked]:bg-yellow-500/10 opacity-50 cursor-not-allowed">
+        <label id="credit-sale-label" class="max-lg:col-span-2 block pos-card rounded-lg p-3.5 lg:p-4 transition-all has-[:checked]:border-yellow-500 has-[:checked]:bg-yellow-500/10 opacity-50 cursor-not-allowed">
           <div class="flex items-center gap-4">
             <input type="radio" name="payment-method" value="Venta a crédito" id="credit-sale-radio" class="h-5 w-5 focus:ring-yellow-500 text-[var(--pos-gold)]" disabled />
             <Icon name="mdi:account-credit-card-outline" class="h-6 w-6 text-[var(--pos-txt-2)]" />
@@ -219,18 +224,24 @@ const clientsList: Client[] = clientsData?.clients || [];
           <p id="credit-sale-info" class="text-xs text-[var(--pos-txt-2)] mt-2 pl-10">Selecciona un cliente para habilitar esta opción.</p>
         </label>
       </div>
-        <div class="fixed bottom-0 left-0 lg:left-80 right-0 bg-[var(--pos-bg)]/85 backdrop-blur-md border-t border-[var(--pos-line)] p-4 z-50">
-          <div class="max-w-6xl mx-auto flex justify-end gap-4">
-              <button type="button" id="finalize-sale-btn" class="bg-gradient-to-r from-yellow-400 to-yellow-500 hover:from-yellow-500 hover:to-amber-500 text-black font-bold px-8 py-3 rounded-lg shadow-lg transition-transform hover:scale-105">
-                Finalizar venta
-              </button>
-              <button type="button" id="discard-sale-btn" class="pos-btn-ghost font-bold px-8 py-3 rounded-lg transition-transform hover:scale-105">
-                Descartar Venta
-              </button>
-          </div>
-        </div>
     </section>
   </aside>
+
+  <div class="cobro-barra sticky lg:fixed bottom-0 lg:bottom-4 lg:right-8 border-t lg:border border-[var(--pos-line)] p-3 lg:rounded-2xl lg:shadow-2xl z-50">
+    <div class="max-w-6xl mx-auto flex items-center lg:justify-end gap-3 lg:gap-4">
+        <div class="lg:hidden leading-tight">
+          <span class="block text-xs text-[var(--pos-txt-2)]">Total</span>
+          <span id="bar-total" class="text-lg font-extrabold text-[var(--pos-txt)]">$0.00</span>
+        </div>
+        <button type="button" id="finalize-sale-btn" class="flex-1 lg:flex-none bg-gradient-to-r from-yellow-400 to-yellow-500 hover:from-yellow-500 hover:to-amber-500 text-black font-bold px-4 lg:px-8 py-3.5 lg:py-3 rounded-xl lg:rounded-lg shadow-lg whitespace-nowrap transition-transform lg:hover:scale-105">
+          Finalizar venta
+        </button>
+        <button type="button" id="discard-sale-btn" aria-label="Descartar venta" class="pos-btn-ghost order-first lg:order-none font-bold p-3 lg:px-8 rounded-xl lg:rounded-lg transition-transform lg:hover:scale-105">
+          <Icon name="mdi:delete-outline" class="h-6 w-6 lg:hidden" />
+          <span class="hidden lg:inline">Descartar Venta</span>
+        </button>
+    </div>
+  </div>
 </div>
 
 <div id="clients-data" style="display: none;">
@@ -239,6 +250,29 @@ const clientsList: Client[] = clientsData?.clients || [];
 
 <style>
   details[open] > summary > svg { transform: rotate(180deg); }
+
+  /* Sólido: translúcido, el contenido se leía por debajo de los botones. */
+  .cobro-barra { background: var(--pos-raised); }
+
+  /* En el celular las dos columnas se deshacen en una sola lista, en el orden en
+     que se cobra: a quién, cuánto, cómo paga. Lo demás queda abajo, porque el
+     carrito se acaba de ver en la pantalla anterior. */
+  @media (max-width: 1023px) {
+    .cobro { gap: 10px; padding: 8px 12px 0; }
+    .cobro-datos, .cobro-panel { display: contents; }
+    .cobro-cliente { order: 1; }
+    .cobro-resumen { order: 2; }
+    .cobro-pago { order: 3; }
+    .cobro-observacion { order: 4; }
+    .cobro-productos { order: 5; }
+
+    .cobro-resumen, .cobro-pago {
+      padding: 16px; border: 1px solid var(--pos-card-borde); border-radius: 12px;
+      background: var(--pos-card-fondo); box-shadow: var(--pos-card-sombra);
+    }
+    .cobro-efectivo:not(:has(input[type='radio']:checked)) .cobro-recibido { display: none; }
+    .cobro-barra { order: 6; margin: auto -12px 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); box-shadow: 0 -10px 24px -16px rgba(0, 0, 0, 0.35); }
+  }
 </style>
 
 <script>
@@ -247,11 +281,12 @@ const clientsList: Client[] = clientsData?.clients || [];
   // esquina. Estos inyectan su propio <style> por diálogo.
   import { Alert, Confirm, Toast, Prompt } from '@/utils/alerts';
   import { navigate } from 'astro:transitions/client';
-  import { generateAndPrintTicket, precargarTicket } from '@/services/ticketGenerator';
+  import { precargarTicket } from '@/services/ticketGenerator';
+  import { verTicket } from '@/services/ticket-viewer';
   import { readPosExtras, clearPosExtras, extrasTotal } from '@/utils/pos-extra';
   import { readPosAdHoc, clearPosAdHoc, adHocTotal, adHocLineTotal, type PosAdHocItem } from '@/utils/pos-adhoc';
   import { optimizeImage, IMG_WIDTH } from '@/utils/images';
-  import { actions } from 'astro:actions';
+  import { pesos } from '@/utils/ticket';
 
    type Client = {
     id: number;
@@ -313,6 +348,7 @@ const clientsList: Client[] = clientsData?.clients || [];
     const summarySubtotalEl = document.getElementById('summary-subtotal');
     const summaryTotalEl = document.getElementById('summary-total');
     const itemCountEl = document.getElementById('item-count');
+    const barTotalEl = document.getElementById('bar-total');
     const cartSummaryListEl = document.getElementById('cart-items-summary');
     
     const amountReceivedEl = document.getElementById('amount-received') as HTMLInputElement | null;
@@ -347,7 +383,7 @@ const clientsList: Client[] = clientsData?.clients || [];
         btn.disabled = bloquear;
         btn.classList.toggle('opacity-60', bloquear);
         btn.classList.toggle('cursor-not-allowed', bloquear);
-        btn.classList.toggle('hover:scale-105', !bloquear);
+        btn.classList.toggle('lg:hover:scale-105', !bloquear);
       }
       if (finalizeSaleBtn) {
         finalizeSaleBtn.textContent = bloquear ? 'Registrando…' : textoFinalizar;
@@ -373,6 +409,7 @@ const clientsList: Client[] = clientsData?.clients || [];
       if (headerTotalEl) headerTotalEl.textContent = formatCurrency(total);
       if (summarySubtotalEl) summarySubtotalEl.textContent = formatCurrency(subtotal);
       if (summaryTotalEl) summaryTotalEl.textContent = formatCurrency(total);
+      if (barTotalEl) barTotalEl.textContent = formatCurrency(total);
       if (amountReceivedEl) amountReceivedEl.placeholder = `Valor recibido (${formatCurrency(total)})`;
 
       if (additionalAmountSummaryRowEl && summaryAdditionalAmountTextEl) {
@@ -423,11 +460,12 @@ const clientsList: Client[] = clientsData?.clients || [];
     }
     
     function updateCartSummary() {
-      const uniqueItemsCount = cart.length;
-      const totalQuantity = cart.reduce((sum, item) => sum + item.quantity, 0);
+      // Los momentáneos también son productos de la venta.
+      const uniqueItemsCount = cart.length + posAdHoc.length;
+      const totalQuantity = [...cart, ...posAdHoc].reduce((sum, item) => sum + item.quantity, 0);
       
       if (itemCountEl) {
-        itemCountEl.textContent = `${uniqueItemsCount} ${uniqueItemsCount === 1 ? 'Producto' : 'Productos'} (${totalQuantity} unidades)`;
+        itemCountEl.textContent = `${uniqueItemsCount} ${uniqueItemsCount === 1 ? 'Producto' : 'Productos'} (${totalQuantity} ${totalQuantity === 1 ? 'pieza' : 'piezas'})`;
       }
       
       if (cartSummaryListEl) {
@@ -437,10 +475,10 @@ const clientsList: Client[] = clientsData?.clients || [];
         const pintarMomentaneos = () => {
           for (const x of posAdHoc) {
             const li = document.createElement('li');
-            li.className = 'flex items-center gap-4 p-3 rounded-lg bg-amber-500/5';
+            li.className = 'flex items-center gap-3 lg:gap-4 p-2 lg:p-3 rounded-lg bg-amber-500/5';
 
             const hueco = document.createElement('div');
-            hueco.className = 'flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-md bg-amber-500/10 text-amber-500';
+            hueco.className = 'flex h-14 w-14 lg:h-16 lg:w-16 flex-shrink-0 items-center justify-center rounded-md bg-amber-500/10 text-amber-500';
             hueco.innerHTML = '<svg class="h-7 w-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M12 4v16m8-8H4"/></svg>';
 
             const medio = document.createElement('div');
@@ -472,11 +510,11 @@ const clientsList: Client[] = clientsData?.clients || [];
               : item.name;
             
             return `
-              <li class="flex items-center gap-4 p-3 rounded-lg hover:bg-[var(--pos-bg)] transition-colors ${item.outOfStock ? 'bg-orange-500/10 border border-orange-500/30' : ''}">
+              <li class="flex items-center gap-3 lg:gap-4 p-2 lg:p-3 rounded-lg hover:bg-[var(--pos-bg)] transition-colors ${item.outOfStock ? 'bg-orange-500/10 border border-orange-500/30' : ''}">
                 <img 
                   src="${optimizeImage(item.images?.[0], IMG_WIDTH.thumb) || 'https://placehold.co/100'}" 
                   alt="${displayName}" 
-                  class="h-16 w-16 rounded-md object-cover shadow-sm" 
+                  class="h-14 w-14 lg:h-16 lg:w-16 flex-shrink-0 rounded-md object-cover shadow-sm" 
                 />
                 <div class="flex-grow">
                   <p class="font-semibold text-[var(--pos-txt)]">${displayName}</p>
@@ -500,12 +538,15 @@ const clientsList: Client[] = clientsData?.clients || [];
       }
     }
 
-    const formatCurrency = (value: number): string => `$${Number(value).toFixed(2)}`;
+    const formatCurrency = pesos;
+
+    /** Acepta "2,000": con parseFloat a secas eso son 2 pesos. */
+    const montoRecibido = () => parseFloat((amountReceivedEl?.value || '').replace(/[^\d.]/g, '')) || 0;
     
     function updateChange() {
       const subtotal = subtotalDeVenta();
       const total = subtotal + additionalAmount - discountInfo.amount;
-      const received = parseFloat(amountReceivedEl?.value || '0') || 0;
+      const received = montoRecibido();
       const change = received - total;
 
       const paymentMethodEl = document.querySelector('input[name="payment-method"]:checked') as HTMLInputElement | null;
@@ -689,99 +730,61 @@ const clientsList: Client[] = clientsData?.clients || [];
         clearPosExtras();
         clearPosAdHoc();
 
-        const storeInfo = { 
-          name: "Broquelizate", 
-          address: "Calle Escobedo esquina con Calle Bravo (segundo piso), Colonia Centro, Gómez Palacio, Durango.", 
-          phone: "528 714 617696", 
-          rfc: "XAXX010101000" 
-        };
-        
-        const showOnReceiptCheckbox = document.getElementById('show-on-receipt') as HTMLInputElement | null;
-        const observationsTextarea = document.getElementById('observation') as HTMLTextAreaElement | null;
-        const observationsText = (showOnReceiptCheckbox?.checked && observationsTextarea) ? observationsTextarea.value : undefined;
-        
-        Confirm.show({
-          title: result.duplicate ? 'Esta venta ya estaba registrada' : '¡Venta finalizada!',
-          message: result.duplicate
-            ? `No se duplicó: es la orden #${result.orderNumber}, la que ya se había guardado.`
-            : `La orden #${result.orderNumber} quedó registrada.`,
-          confirmText: 'Imprimir ticket',
-          cancelText: 'Nueva venta',
-          type: 'info',
-        }).then((imprimir: boolean) => {
-          if (imprimir) {
-            const ticketCart = [
+        const observaciones = (document.getElementById('show-on-receipt') as HTMLInputElement | null)?.checked
+          ? (document.getElementById('observation') as HTMLTextAreaElement | null)?.value
+          : undefined;
+        const recibido = paymentMethod === 'Efectivo' ? montoRecibido() : 0;
+        // En una venta a crédito el servidor ya le sumó este total al adeudo, pero
+        // la lista que tiene el navegador trae el saldo de ANTES. Se suma aquí para
+        // que el papel diga lo mismo que el panel.
+        const saldoPrevio = Number(selectedClient?.current_balance) || 0;
+
+        // Aparte: la venta ya quedó guardada. Si el ticket fallara dentro del mismo
+        // try, la pantalla diría "no se pudo finalizar" y se cobraría dos veces.
+        try {
+          verTicket({
+            folio: result.orderNumber,
+            productos: [
               ...cart.map(item => ({
-                id: parseInt(item.productId),
                 name: item.variantName ? `${item.name} - ${item.variantName}` : item.name,
                 price: item.price,
                 quantity: item.quantity,
-                images: item.images
               })),
-              // Los momentáneos van en la MISMA lista que los productos: para
-              // quien recibe el ticket son lo que compró, no un cargo aparte.
-              // Además el ticket saca su subtotal de esta lista, así que
-              // incluirlos aquí es lo que hace que el papel cuadre con el
-              // total cobrado.
-              ...posAdHoc.map(x => ({
-                id: 0,
-                name: x.name,
-                price: x.price,
-                quantity: x.quantity,
-                images: [] as string[],
-              })),
-            ];
-            
-            const receivedForTicket = parseFloat(amountReceivedEl?.value || '0') || 0;
-            const changeForTicket = paymentMethod === 'Efectivo' && receivedForTicket > 0
-              ? Math.max(0, receivedForTicket - total)
-              : 0;
-
-            // El cliente va al ticket cuando el admin eligió uno. Antes se
-            // escribía a mano en el papel.
-            //
-            // El saldo: en una venta a crédito el servidor ya le sumó este
-            // total al adeudo (va en la misma transacción que la orden),
-            // pero la lista que tiene el navegador trae el saldo de ANTES.
-            // Se suma aquí para que el papel diga lo mismo que va a ver en
-            // el panel, y no una cantidad ya vencida.
-            const saldoPrevio = Number(selectedClient?.current_balance) || 0;
-            const clienteTicket = selectedClient
-              ? {
-                  name: selectedClient.name,
-                  phone: selectedClient.phone,
-                  balance: paymentMethod === 'Venta a crédito'
-                    ? saldoPrevio + total
-                    : saldoPrevio,
-                }
-              : null;
-
-            generateAndPrintTicket(
-              ticketCart,
-              total,
-              result.orderNumber,
-              paymentMethod,
-              storeInfo,
-              orderData.discount,
-              orderData.additionalCharges,
-              observationsText,
-              receivedForTicket,
-              changeForTicket,
-              posExtras,
-              clienteTicket
-            ).catch((e: unknown) => {
-              // La venta ya quedó registrada: el aviso tiene que dejar eso
-              // clarísimo para que nadie la cobre dos veces creyendo que
-              // falló. Antes esto abría una pestaña en blanco y ya.
-              Alert.warning(
-                'La venta se guardó, pero el ticket no se pudo generar',
-                `Puedes reimprimirlo desde el pedido #${result.orderNumber}.\n\n`
-                  + (e instanceof Error ? e.message : String(e)),
-              );
-            });
-          }
+              // En la MISMA lista que los productos: para quien recibe el ticket son
+              // lo que compró, y el subtotal del ticket sale de aquí.
+              ...posAdHoc.map(x => ({ name: x.name, price: x.price, quantity: x.quantity })),
+            ],
+            total,
+            metodoDePago: paymentMethod,
+            descuento: discountInfo.amount,
+            montoAgregado: additionalAmount,
+            detalleDelMonto: posExtras,
+            recibido,
+            cambio: Math.max(0, recibido - total),
+            observaciones,
+            cliente: selectedClient && {
+              name: selectedClient.name,
+              phone: selectedClient.phone,
+              balance: paymentMethod === 'Venta a crédito' ? saldoPrevio + total : saldoPrevio,
+            },
+          }, {
+            exito: true,
+            titulo: result.duplicate ? 'Esta venta ya estaba registrada' : '¡Venta finalizada!',
+            mensaje: result.duplicate
+              ? `No se duplicó: es la orden #${result.orderNumber}.`
+              : `Orden #${result.orderNumber}`,
+            textoCerrar: 'Nueva venta',
+            cerrarAlImprimir: true,
+            alCerrar: () => navigate('/admin/sale'),
+          });
+        } catch (e) {
+          console.error('No se pudo mostrar el ticket:', e);
+          await Alert.warning(
+            'La venta sí se guardó',
+            `No se pudo mostrar el ticket. Ábrelo desde el pedido #${result.orderNumber}.`,
+          );
           navigate('/admin/sale');
-        });
+        }
 
       } catch (err: unknown) {
         Toast.dismiss(procesando);
@@ -809,6 +812,7 @@ const clientsList: Client[] = clientsData?.clients || [];
         if (!descartar) return;
         localStorage.removeItem('admin-pos-cart');
         clearPosExtras();
+        clearPosAdHoc();
         navigate('/admin/sale');
       });
     }
@@ -823,6 +827,9 @@ const clientsList: Client[] = clientsData?.clients || [];
     discardSaleBtn?.addEventListener('click', handleDiscardSale);
     applyDiscountBtn?.addEventListener('click', handleApplyDiscount);
     removeDiscountBtn?.addEventListener('click', handleRemoveDiscount);
+
+    // En el celular los productos empiezan cerrados: el carrito se acaba de ver.
+    if (window.innerWidth < 1024) document.getElementById('cobro-productos')?.removeAttribute('open');
 
     // Inicialización
     updateCartSummary();

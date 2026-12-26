@@ -1,4 +1,9 @@
+// src/services/ticketGenerator.ts
+//
+// El ticket en PDF, para compartirlo, imprimirlo o guardarlo. Lo que dice lo
+// decide utils/ticket; en pantalla lo enseña services/ticket-viewer.
 import type { TDocumentDefinitions, Content } from 'pdfmake/interfaces';
+import type { Ticket, Renglon } from '@/utils/ticket';
 
 // pdfmake y sus fuentes pesan ~3.6 MB. Importados de forma normal, se
 // descargaban y compilaban al abrir el checkout, la página de un pedido y la
@@ -45,7 +50,7 @@ function resolverFuentes(mod: any): Record<string, string> | null {
       && typeof c === 'object'
       // Las cuatro, no solo una: el ticket usa normal, negrita (Medium) y
       // cursiva. Si faltara una sola, el error aparecería hasta la hora de
-      // imprimir, y para entonces ya es tarde (ver abrirPdf).
+      // imprimir, y para entonces ya es tarde (ver aBlob).
       && FUENTES_REQUERIDAS.every(f => typeof c[f] === 'string')
     ) {
       return c;
@@ -55,78 +60,33 @@ function resolverFuentes(mod: any): Record<string, string> | null {
 }
 
 /**
- * Abre el PDF en una pestaña, avisando si algo sale mal.
+ * El PDF como archivo, avisando si algo sale mal.
  *
- * pdfDoc.open() de pdfmake no sirve aquí, y la razón es la causa real de la
- * pestaña en blanco. Lo que hace es:
- *
- *   1. abrir la pestaña vacía de inmediato (para que el navegador no la
- *      bloquee por popup),
- *   2. pedir el PDF dentro de un try/catch,
- *   3. y al terminar, apuntar la pestaña al archivo.
- *
- * El problema es el paso 2. pdfmake arma el documento dentro de un
- * `.then()`, así que un fallo ahí —por ejemplo una fuente que falta— sale
- * como rechazo de promesa sin manejar. No lo ve su try/catch, no lo ve el
- * nuestro, nadie cierra la pestaña y nadie se entera: queda una pestaña en
- * blanco para siempre. Comprobado: con el vfs vacío, getBlob() regresa sin
- * lanzar nada y el error aparece como unhandledRejection.
- *
- * Aquí la pestaña se abre igual (para no pelear con el bloqueador), pero el
- * PDF se pide con una promesa propia y un plazo máximo. Si falla o no llega,
- * se cierra la pestaña y se lanza el error, para que quien llame pueda
- * avisar con una alerta en vez de dejar a la dueña mirando una pestaña vacía.
+ * pdfmake arma el documento dentro de un `.then()`, así que un fallo ahí —una
+ * fuente que falta— sale como rechazo de promesa sin manejar: getBlob() no lanza
+ * nada y nunca llama de vuelta. Por eso se escuchan los rechazos mientras se
+ * genera y hay un plazo máximo: quien llame se entera siempre.
  */
 const TIEMPO_MAXIMO_PDF = 20_000;
 
-async function abrirPdf(pdfDoc: any): Promise<void> {
-  const ventana = typeof window !== 'undefined' ? window.open('', '_blank') : null;
-  if (!ventana) {
-    throw new Error(
-      'El navegador bloqueó la ventana del ticket. Permite las ventanas '
-      + 'emergentes para este sitio y vuelve a intentarlo.',
-    );
-  }
+const aBlob = (pdfDoc: any) => new Promise<Blob>((resolver, rechazar) => {
+  const terminar = (hacer: () => void) => {
+    clearTimeout(plazo);
+    window.removeEventListener('unhandledrejection', alRechazar);
+    hacer();
+  };
+  const fallar = (motivo: unknown) =>
+    terminar(() => rechazar(motivo instanceof Error ? motivo : new Error(String(motivo))));
+  const alRechazar = (ev: PromiseRejectionEvent) => fallar(ev.reason);
+  const plazo = setTimeout(() => fallar(new Error('El ticket tardó demasiado en generarse.')), TIEMPO_MAXIMO_PDF);
 
+  window.addEventListener('unhandledrejection', alRechazar);
   try {
-    const blob = await new Promise<Blob>((resolver, rechazar) => {
-      const plazo = setTimeout(
-        () => rechazar(new Error('El ticket tardó demasiado en generarse.')),
-        TIEMPO_MAXIMO_PDF,
-      );
-
-      // Un fallo dentro de pdfmake llega como rechazo global, no por este
-      // callback. Se escucha mientras se genera para poder reportarlo.
-      const alRechazar = (ev: PromiseRejectionEvent) => {
-        clearTimeout(plazo);
-        limpiar();
-        const motivo = ev.reason;
-        rechazar(motivo instanceof Error ? motivo : new Error(String(motivo)));
-      };
-      const limpiar = () => window.removeEventListener('unhandledrejection', alRechazar);
-      window.addEventListener('unhandledrejection', alRechazar);
-
-      try {
-        pdfDoc.getBlob((resultado: Blob) => {
-          clearTimeout(plazo);
-          limpiar();
-          resolver(resultado);
-        });
-      } catch (e) {
-        clearTimeout(plazo);
-        limpiar();
-        rechazar(e instanceof Error ? e : new Error(String(e)));
-      }
-    });
-
-    ventana.location.href = URL.createObjectURL(blob);
+    pdfDoc.getBlob((blob: Blob) => terminar(() => resolver(blob)));
   } catch (e) {
-    // Sin esto, la pestaña vacía se queda ahí: era justo lo que veía la
-    // dueña de la tienda.
-    try { ventana.close(); } catch { /* si ya la cerró ella, da igual */ }
-    throw e;
+    fallar(e);
   }
-}
+});
 
 function cargarPdfMake(): Promise<any> {
   if (!pdfMakePromesa) {
@@ -185,302 +145,184 @@ export const precargarTicket = (): void => {
   cargarPdfMake().catch(() => { /* es solo un adelanto, si falla no pasa nada */ });
 };
 
-// --- INTERFACES Y TIPOS ---
+/** pdfmake solo acepta PNG y JPG: el logo se pasa por un canvas. */
+const cargarLogo = (url: string) => new Promise<string>((resolver, rechazar) => {
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return rechazar(new Error('Sin canvas para el logo'));
+    ctx.drawImage(img, 0, 0);
+    resolver(canvas.toDataURL('image/png'));
+  };
+  img.onerror = () => rechazar(new Error('No cargó el logo'));
+  img.src = url;
+});
 
-/**
- * El cliente al que se le hace la venta, cuando el admin eligió uno.
- * Sin cliente seleccionado (venta de mostrador) no se imprime nada de esto.
- */
-export interface TicketCliente {
-  name: string;
-  phone?: string | null;
-  /**
-   * Lo que el cliente DEBE después de esta venta, en la misma convención
-   * que el panel: mayor que cero es adeudo, cero o menos no se imprime.
-   */
-  balance?: number | null;
-}
-interface Product {
-  name: string;
-  quantity: number;
-  price: number;
-  engraving?: { id: string; imageUrl: string; notes: string } | null;
-}
+export const LOGO_DEL_TICKET = '/assets/Broquelizate-logos/logo-relleno-negro.png';
 
-interface StoreInfo {
-  name: string;
-  address: string;
-  phone: string;
-}
+/** Ancho del rollo de 80 mm, en puntos, y el margen que se le deja a los lados. */
+const ANCHO = 226.77;
+const MARGEN = 10;
 
-// --- FUNCIÓN AUXILIAR PARA CONVERTIR IMAGEN A BASE64 ---
-const getBase64ImageFromURL = (url: string): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.setAttribute("crossOrigin", "anonymous");
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        reject(new Error("No se pudo obtener el contexto del canvas"));
-        return;
-      }
-      ctx.drawImage(img, 0, 0);
-      const dataURL = canvas.toDataURL("image/png");
-      resolve(dataURL);
-    };
-    img.onerror = (error) => reject(new Error(`Error al cargar la imagen: ${error}`));
-    img.src = url;
-  });
+const linea = (punteada: boolean, margen: [number, number, number, number]): Content => ({
+  canvas: [{
+    type: 'line', x1: 0, y1: 5, x2: ANCHO - MARGEN * 2, y2: 5, lineWidth: 1,
+    ...(punteada ? { dash: { length: 2 }, lineColor: '#555555' } : { lineColor: '#000000' }),
+  }],
+  margin: margen,
+});
+
+const ESTILO_DEL_RENGLON: Record<Renglon['tipo'], [etiqueta: string, importe: string]> = {
+  normal: ['totalLabel', 'totalAmount'],
+  descuento: ['totalLabel', 'discountAmount'],
+  extra: ['totalLabel', 'addedAmount'],
+  detalle: ['addedDescription', 'addedItemAmount'],
+  total: ['finalTotalLabel', 'finalTotalAmount'],
+  pago: ['paymentMethodLabel', 'paymentMethodAmount'],
+  cambio: ['finalTotalLabel', 'finalTotalAmount'],
 };
 
-// --- FUNCIÓN PRINCIPAL PARA GENERAR Y MOSTRAR EL TICKET ---
-export const generateAndPrintTicket = async (
-  products: Product[],
-  total: number,
-  orderNumber: string,
-  paymentMethod: string,
-  storeInfo: StoreInfo,
-  discount?: number,
-  addedMount?: number,
-  observations?: string,
-  amountReceived?: number,
-  change?: number,
-  /**
-   * Detalle del monto agregado: la lista de montos del POS
-   * ([{ amount, description }]) o, en tickets viejos, solo una descripción.
-   */
-  addedMountDetail?: string | { amount: number; description: string }[],
-  /**
-   * Cliente de la venta. Va al final y opcional para no tocar las llamadas
-   * que ya existen (la tienda online y la reimpresión desde un pedido).
-   */
-  cliente?: TicketCliente | null
-): Promise<void> => {
-  try {
-    // El logo es adorno; el ticket es el comprobante del cliente. Si la
-    // imagen no carga (sin conexion, cache vacia, ruta movida), antes se caia
-    // toda la impresion por eso. Ahora el ticket sale sin logo y ya.
-    const logoUrl = '/assets/Broquelizate-logos/logo-relleno-negro.png';
-    const logoBase64 = await getBase64ImageFromURL(logoUrl).catch(e => {
-      console.warn('No se pudo cargar el logo del ticket, se imprime sin el:', e);
-      return null;
-    });
-
-    const totalQuantity = products.reduce((sum, p) => sum + p.quantity, 0);
-    const uniqueItems = products.length;
-    const date = new Date().toLocaleString('es-ES', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-    
-    const subtotal = products.reduce((sum, p) => sum + (p.price * p.quantity), 0);
-    const hasEngravings = products.some(p => p.engraving);
-
-    const totalsBody: Content[][] = [
-      [{ text: 'Subtotal:', style: 'totalLabel', alignment: 'right' }, { text: `$${subtotal.toFixed(2)}`, style: 'totalAmount', alignment: 'right' }],
-    ];
-
-    if (discount && discount > 0) {
-      totalsBody.push([
-        { text: 'Descuento:', style: 'totalLabel', alignment: 'right' }, 
-        { text: `-$${discount.toFixed(2)}`, style: 'discountAmount', alignment: 'right' }
-      ]);
-    }
-
-    if (addedMount && addedMount > 0) {
-      const extras = Array.isArray(addedMountDetail)
-        ? addedMountDetail.filter(x => Number(x?.amount) > 0)
-        : [];
-      const singleDescription = typeof addedMountDetail === 'string'
-        ? addedMountDetail.trim()
-        : extras.length === 1 ? (extras[0].description || '').trim() : '';
-
-      totalsBody.push([
-        { text: extras.length > 1 ? 'Montos Agregados:' : 'Monto Agregado:', style: 'totalLabel', alignment: 'right' },
-        { text: `$${addedMount.toFixed(2)}`, style: 'addedAmount', alignment: 'right' }
-      ]);
-
-      if (extras.length > 1) {
-        // Un renglón por monto: descripción a la izquierda, importe a la derecha
-        extras.forEach(x => {
-          totalsBody.push([
-            { text: x.description?.trim() || 'Monto agregado', style: 'addedDescription', alignment: 'right', margin: [0, -2, 0, 0] },
-            { text: `$${Number(x.amount).toFixed(2)}`, style: 'addedItemAmount', alignment: 'right', margin: [0, -2, 0, 0] }
-          ]);
-        });
-      } else if (singleDescription) {
-        totalsBody.push([
-          { text: singleDescription, style: 'addedDescription', alignment: 'right', colSpan: 2, margin: [0, -2, 0, 2] } as Content,
-          ''
-        ]);
-      }
-    }
-    
-    totalsBody.push([
-      { 
-        canvas: [{ type: 'line', x1: 0, y1: 2, x2: 120, y2: 2, lineWidth: 0.5, lineColor: '#555555' }], 
-        colSpan: 2, 
-        alignment: 'right', 
-        border: [false, false, false, false], 
-        margin: [0, 2, 0, 2] 
-      } as Content,
-      ''
-    ]);
-
-    totalsBody.push(
-      [{ text: 'Total:', style: 'finalTotalLabel', alignment: 'right' }, { text: `$${total.toFixed(2)}`, style: 'finalTotalAmount', alignment: 'right' }],
-      [{ text: `${paymentMethod}:`, style: 'paymentMethodLabel', alignment: 'right' }, { text: `$${total.toFixed(2)}`, style: 'paymentMethodAmount', alignment: 'right' }]
-    );
-
-    // Recibido y Feria (cambio) — solo si aplica
-    if (typeof amountReceived === 'number' && amountReceived > 0) {
-      totalsBody.push([
-        { text: 'Recibido:', style: 'paymentMethodLabel', alignment: 'right' },
-        { text: `$${amountReceived.toFixed(2)}`, style: 'paymentMethodAmount', alignment: 'right' }
-      ]);
-    }
-    if (typeof change === 'number' && change > 0) {
-      totalsBody.push([
-        { text: 'Vuelto:', style: 'finalTotalLabel', alignment: 'right' },
-        { text: `$${change.toFixed(2)}`, style: 'finalTotalAmount', alignment: 'right' }
-      ]);
-    }
-
-    // Bloque del cliente. Alineado a la izquierda y no centrado como los
-    // datos de la tienda: así se lee como "este ticket es de esta persona"
-    // y no como más información del negocio. Antes se escribía a mano.
-    const bloqueCliente: Content[] = cliente?.name
+function documento(t: Ticket, logo: string | null): TDocumentDefinitions {
+  const content: Content[] = [
+    ...(logo ? [{ image: logo, width: 70, alignment: 'center', margin: [0, 0, 0, 8] } as Content] : []),
+    { text: `RECIBO #${t.folio}`, style: 'receiptNumber', alignment: 'center', margin: [0, 0, 0, 12] },
+    {
+      stack: [
+        { text: t.tienda.nombre, style: 'storeName' },
+        { text: t.tienda.direccion, style: 'storeInfo' },
+        { text: t.tienda.telefono, style: 'storeInfo' },
+      ],
+      alignment: 'center',
+      margin: [0, 0, 0, 12],
+    },
+    // A la izquierda y no centrado como la tienda: así se lee como "este ticket
+    // es de esta persona" y no como más información del negocio.
+    ...(t.cliente
       ? [{
           stack: [
-            { text: cliente.name, style: 'clientName' },
-            ...(typeof cliente.balance === 'number' && cliente.balance > 0
-              ? [{ text: `Adeudo: $${cliente.balance.toFixed(2)}`, style: 'clientInfo' }]
-              : []),
-            ...(cliente.phone ? [{ text: cliente.phone, style: 'clientInfo' }] : []),
+            { text: t.cliente.nombre, style: 'clientName' },
+            ...t.cliente.lineas.map(l => ({ text: l, style: 'clientInfo' })),
           ],
-          margin: [0, 0, 0, 12] as [number, number, number, number],
-        }]
-      : [];
-
-    const content: Content[] = [
-      ...(logoBase64
-        ? [{ image: logoBase64, width: 70, alignment: 'center', margin: [0, 0, 0, 8] } as Content]
-        : []),
-      { text: `RECIBO #${orderNumber}`, style: 'receiptNumber', alignment: 'center', margin: [0, 0, 0, 12] },
-      { stack: [{ text: storeInfo.name, style: 'storeName' }, { text: storeInfo.address, style: 'storeInfo' }, { text: `+${storeInfo.phone}`, style: 'storeInfo' }], alignment: 'center', margin: [0, 0, 0, 12] },
-      ...bloqueCliente,
-      { text: `${uniqueItems} Item(s) (Total Pzas: ${totalQuantity})`, style: 'itemCount', margin: [0, 0, 0, 8] },
-      { canvas: [{ type: 'line', x1: 0, y1: 5, x2: 205, y2: 5, lineWidth: 1, lineColor: '#000000' }], margin: [0, 4, 0, 8] },
-      {
-        layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingTop: () => 6, paddingBottom: () => 6 },
-        table: {
-          widths: ['*', 'auto'],
-          body: products.flatMap(product => {
-            const rows: any[][] = [
-              [
-                { text: [{ text: `${product.quantity}x `, style: 'quantity' }, { text: `${product.name}`, style: 'productName' }, { text: ' (pieza)', style: 'pieceText' }] },
-                { text: `$${(product.price * product.quantity).toFixed(2)}`, style: 'price', alignment: 'right' },
-              ]
-            ];
-            if (product.engraving) {
-              rows.push([
-                { text: [{ text: '  GRABADO LÁSER', style: 'engravingLabel' }, ...(product.engraving.notes ? [{ text: `: ${product.engraving.notes}`, style: 'engravingNotes' }] : [])], colSpan: 2 },
-                ''
-              ]);
-            }
-            return rows;
-          })
-        }
+          margin: [0, 0, 0, 12],
+        } as Content]
+      : []),
+    { text: t.resumen, style: 'itemCount', margin: [0, 0, 0, 8] },
+    linea(false, [0, 4, 0, 8]),
+    {
+      layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingTop: () => 6, paddingBottom: () => 6 },
+      table: {
+        widths: ['*', 'auto'],
+        body: t.productos.flatMap(p => [
+          [
+            { text: [{ text: `${p.cantidad}x `, style: 'quantity' }, { text: p.nombre, style: 'productName' }] },
+            { text: p.importe, style: 'price', alignment: 'right' },
+          ],
+          ...(p.grabado === null
+            ? []
+            : [[{
+                text: [
+                  { text: '  GRABADO LÁSER', style: 'engravingLabel' },
+                  ...(p.grabado ? [{ text: `: ${p.grabado}`, style: 'engravingNotes' }] : []),
+                ],
+                colSpan: 2,
+              }, '']]),
+        ]) as any,
       },
-      { canvas: [{ type: 'line', x1: 0, y1: 5, x2: 205, y2: 5, lineWidth: 1, dash: { length: 2 }, lineColor: '#555555' }], margin: [0, 4, 0, 8] },
-      {
-        layout: 'noBorders',
-        table: {
-          widths: ['*', 'auto'],
-          body: totalsBody
-        }
+    },
+    linea(true, [0, 4, 0, 8]),
+    {
+      layout: 'noBorders',
+      table: {
+        widths: ['*', 'auto'],
+        body: t.totales.map(r => {
+          const [etiqueta, importe] = ESTILO_DEL_RENGLON[r.tipo];
+          const margin = r.tipo === 'detalle' ? [0, -2, 0, 0] : r.tipo === 'total' ? [0, 4, 0, 0] : undefined;
+          return [
+            { text: r.tipo === 'detalle' ? r.etiqueta : `${r.etiqueta}:`, style: etiqueta, alignment: 'right', margin, ...(r.importe ? {} : { colSpan: 2 }) },
+            r.importe ? { text: r.importe, style: importe, alignment: 'right', margin } : '',
+          ];
+        }) as any,
       },
-    ];
+    },
+  ];
 
-    // Sección resumen de grabado láser
-    if (hasEngravings) {
-      const engravingProducts = products.filter(p => p.engraving);
-      content.push(
-        { canvas: [{ type: 'line', x1: 0, y1: 5, x2: 205, y2: 5, lineWidth: 1, dash: { length: 2 }, lineColor: '#555555' }], margin: [0, 10, 0, 8] },
-        { text: 'GRABADO LÁSER', style: 'engravingSectionTitle', alignment: 'center', margin: [0, 0, 0, 6] },
-        { text: `${engravingProducts.length} producto(s) con grabado personalizado`, style: 'engravingSectionSub', alignment: 'center', margin: [0, 0, 0, 6] },
-        ...engravingProducts.map((p, idx) => ({
-          stack: [
-            { text: `${idx + 1}. ${p.name} (x${p.quantity})`, style: 'engravingProductName', margin: [0, 4, 0, 2] as [number, number, number, number] },
-            ...(p.engraving?.notes ? [{ text: `   Nota: "${p.engraving.notes}"`, style: 'engravingNotes', margin: [0, 0, 0, 2] as [number, number, number, number] }] : []),
-          ]
-        }) as Content)
-      );
-    }
-
-    // Sección de observaciones
-    if (observations) {
-      content.push(
-        { canvas: [{ type: 'line', x1: 0, y1: 5, x2: 205, y2: 5, lineWidth: 1, dash: { length: 2 }, lineColor: '#555555' }], margin: [0, 10, 0, 8] },
-        { text: 'OBSERVACIONES', style: 'observationsLabel', alignment: 'center', margin: [0, 0, 0, 4] },
-        { text: observations, style: 'observationsText', alignment: 'left', margin: [0, 0, 0, 10] }
-      );
-    }
-    
-    // Pie de página
+  if (t.grabados.length) {
     content.push(
-      { text: '¡Gracias por tu compra!', style: 'footer', alignment: 'center', margin: [0, 20, 0, 2] },
-      { text: date, style: 'footerDate', alignment: 'center' }
+      linea(true, [0, 10, 0, 8]),
+      { text: 'GRABADO LÁSER', style: 'engravingSectionTitle', alignment: 'center', margin: [0, 0, 0, 6] },
+      { text: `${t.grabados.length} producto(s) con grabado personalizado`, style: 'engravingSectionSub', alignment: 'center', margin: [0, 0, 0, 6] },
+      ...t.grabados.map((g, i) => ({
+        stack: [
+          { text: `${i + 1}. ${g.titulo}`, style: 'engravingProductName', margin: [0, 4, 0, 2] },
+          ...(g.nota ? [{ text: `   Nota: "${g.nota}"`, style: 'engravingNotes', margin: [0, 0, 0, 2] }] : []),
+        ],
+      }) as Content),
     );
-
-    const docDefinition: TDocumentDefinitions = {
-      pageSize: { width: 226.77, height: 'auto' },
-      pageMargins: [10, 10, 10, 10],
-      content: content,
-      styles: {
-        receiptNumber: { fontSize: 10, bold: true },
-        storeName: { fontSize: 10, bold: true, alignment: 'center' },
-        storeInfo: { fontSize: 9, color: '#000', alignment: 'center' },
-        clientName: { fontSize: 11, bold: true },
-        clientInfo: { fontSize: 9, color: '#000' },
-        itemCount: { fontSize: 10, bold: true },
-        quantity: { fontSize: 10, color: '#000' },
-        productName: { fontSize: 10, bold: true },
-        pieceText: { fontSize: 10, color: '#000' },
-        price: { fontSize: 10, bold: true },
-        engravingLabel: { fontSize: 8, bold: true, color: '#B45309' },
-        engravingNotes: { fontSize: 8, italics: true, color: '#92400E' },
-        engravingSectionTitle: { fontSize: 10, bold: true, color: '#B45309' },
-        engravingSectionSub: { fontSize: 8, color: '#92400E' },
-        engravingProductName: { fontSize: 9, bold: true, color: '#000' },
-        totalLabel: { fontSize: 10, bold: false },
-        totalAmount: { fontSize: 10, bold: true },
-        discountAmount: { fontSize: 10, bold: true, color: 'green' },
-        addedAmount: { fontSize: 10, bold: true, color: 'red' },
-        finalTotalLabel: { fontSize: 12, bold: true },
-        finalTotalAmount: { fontSize: 12, bold: true },
-        paymentMethodLabel: { fontSize: 9, color: '#000' },
-        paymentMethodAmount: { fontSize: 9, color: '#000' },
-        addedDescription: { fontSize: 8, italics: true, color: '#333333' },
-        addedItemAmount: { fontSize: 8, color: '#333333' },
-        observationsLabel: { fontSize: 10, bold: true, italics: true },
-        observationsText: { fontSize: 9, color: '#000' },
-        footer: { fontSize: 10, italics: true },
-        footerDate: { fontSize: 8, color: '#000' },
-      },
-      defaultStyle: { font: 'Roboto', fontSize: 10, color: '#000' }
-    };
-    
-    const pdfMake = await cargarPdfMake();
-    const pdfDoc = pdfMake.createPdf(docDefinition);
-    await abrirPdf(pdfDoc);
-
-  } catch (error) {
-    // Se relanza a propósito. Antes solo se registraba en la consola, así que
-    // cuando el ticket fallaba se abría una pestaña en blanco y nadie sabía
-    // por qué: ni la dueña, que no abre la consola, ni quien lo mantiene.
-    // Quien llame decide cómo avisar; lo que no puede es no enterarse.
-    console.error('Error al generar o imprimir el ticket:', error);
-    throw error instanceof Error ? error : new Error(String(error));
   }
-};
+
+  if (t.observaciones) {
+    content.push(
+      linea(true, [0, 10, 0, 8]),
+      { text: 'OBSERVACIONES', style: 'observationsLabel', alignment: 'center', margin: [0, 0, 0, 4] },
+      { text: t.observaciones, style: 'observationsText', alignment: 'left', margin: [0, 0, 0, 10] },
+    );
+  }
+
+  content.push(
+    { text: '¡Gracias por tu compra!', style: 'footer', alignment: 'center', margin: [0, 20, 0, 2] },
+    { text: t.fecha, style: 'footerDate', alignment: 'center' },
+  );
+
+  return {
+    pageSize: { width: ANCHO, height: 'auto' },
+    pageMargins: [MARGEN, MARGEN, MARGEN, MARGEN],
+    info: { title: `Ticket ${t.folio}` },
+    content,
+    styles: {
+      receiptNumber: { fontSize: 10, bold: true },
+      storeName: { fontSize: 10, bold: true, alignment: 'center' },
+      storeInfo: { fontSize: 9, color: '#000', alignment: 'center' },
+      clientName: { fontSize: 11, bold: true },
+      clientInfo: { fontSize: 9, color: '#000' },
+      itemCount: { fontSize: 10, bold: true },
+      quantity: { fontSize: 10, color: '#000' },
+      productName: { fontSize: 10, bold: true },
+      price: { fontSize: 10, bold: true },
+      engravingLabel: { fontSize: 8, bold: true, color: '#B45309' },
+      engravingNotes: { fontSize: 8, italics: true, color: '#92400E' },
+      engravingSectionTitle: { fontSize: 10, bold: true, color: '#B45309' },
+      engravingSectionSub: { fontSize: 8, color: '#92400E' },
+      engravingProductName: { fontSize: 9, bold: true, color: '#000' },
+      totalLabel: { fontSize: 10, bold: false },
+      totalAmount: { fontSize: 10, bold: true },
+      discountAmount: { fontSize: 10, bold: true, color: 'green' },
+      addedAmount: { fontSize: 10, bold: true, color: 'red' },
+      finalTotalLabel: { fontSize: 12, bold: true },
+      finalTotalAmount: { fontSize: 12, bold: true },
+      paymentMethodLabel: { fontSize: 9, color: '#000' },
+      paymentMethodAmount: { fontSize: 9, color: '#000' },
+      addedDescription: { fontSize: 8, italics: true, color: '#333333' },
+      addedItemAmount: { fontSize: 8, color: '#333333' },
+      observationsLabel: { fontSize: 10, bold: true, italics: true },
+      observationsText: { fontSize: 9, color: '#000' },
+      footer: { fontSize: 10, italics: true },
+      footerDate: { fontSize: 8, color: '#000' },
+    },
+    defaultStyle: { font: 'Roboto', fontSize: 10, color: '#000' },
+  };
+}
+
+/** El ticket como archivo PDF, listo para compartir, imprimir o guardar. */
+export async function crearPdfDelTicket(t: Ticket): Promise<File> {
+  const [pdfMake, logo] = await Promise.all([
+    cargarPdfMake(),
+    // El logo es adorno; el ticket es el comprobante. Si no carga, sale sin él.
+    cargarLogo(LOGO_DEL_TICKET).catch(() => null),
+  ]);
+  const blob = await aBlob(pdfMake.createPdf(documento(t, logo)));
+  const nombre = `Ticket ${t.folio}`.replace(/[^\p{L}\p{N} ._-]/gu, '');
+  return new File([blob], `${nombre}.pdf`, { type: 'application/pdf' });
+}
