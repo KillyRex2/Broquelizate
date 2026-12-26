@@ -10,28 +10,35 @@
 // páginas encimadas como fantasmas, una franja negra detrás de la barra de Safari
 // (la foto que toma el navegador no llega hasta ahí) y, encima, las animaciones de
 // entrada de la página nueva. Ahora la página cambia de golpe, ya completa, y lo
-// que se anima es la espera: una barra dorada y, si tarda, un indicador.
+// que se anima es la espera: una barra dorada y, si tarda, el icono llenándose.
 //
 // Los estilos van dentro del HTML (build.inlineStylesheets en astro.config): Safari
 // alcanzaba a pintar la página nueva antes de aplicar los que llegaban aparte.
 import { ClientRouter } from 'astro:transitions';
+import Bolitas from './Bolitas.astro';
 ---
 
 {/* Antes de que cargue el router: sin esto, él usa la animación del navegador. */}
 <script is:inline>document.startViewTransition = undefined;</script>
 <ClientRouter fallback="swap" />
+<Bolitas />
 
 <script>
   import type { TransitionBeforePreparationEvent } from 'astro:transitions/client';
 
-  // El estado vive en <html data-cargando>. Al cambiar de página Astro repone los
-  // atributos de <html>, así que el indicador se quita solo y nunca se queda pegado.
+  // La barra vive en <html data-cargando> y el icono dentro de <body>. Al cambiar de
+  // página Astro repone los dos, así que nunca se quedan pegados.
   const raiz = document.documentElement;
   let relojes: number[] = [];
   const quitar = () => {
     relojes.forEach(clearTimeout);
     relojes = [];
     delete raiz.dataset.cargando;
+    document.querySelector('body > .bolitas')?.remove();
+  };
+  const mostrarBolitas = () => {
+    const plantilla = document.getElementById('nav-bolitas') as HTMLTemplateElement | null;
+    if (plantilla) document.body.append(plantilla.content.cloneNode(true));
   };
 
   document.addEventListener('astro:before-preparation', (evento) => {
@@ -42,14 +49,14 @@ import { ClientRouter } from 'astro:transitions';
     const { formData, navigationType } = evento as TransitionBeforePreparationEvent;
     if ((window.visualViewport?.scale ?? 1) > 1.01 && !formData && navigationType !== 'traverse') {
       evento.preventDefault();
-      raiz.dataset.cargando = 'barra';
+      raiz.dataset.cargando = '';
       return;
     }
     // Los primeros 80 ms no se enseña nada: si la página ya venía en camino, un
     // parpadeo de barra estorba más de lo que ayuda.
     relojes = [
-      window.setTimeout(() => { raiz.dataset.cargando = 'barra'; }, 80),
-      window.setTimeout(() => { raiz.dataset.cargando = 'espera'; }, 450),
+      window.setTimeout(() => { raiz.dataset.cargando = ''; }, 80),
+      window.setTimeout(mostrarBolitas, 450),
     ];
   });
   document.addEventListener('astro:after-swap', quitar);
@@ -72,29 +79,5 @@ import { ClientRouter } from 'astro:transitions';
     pointer-events: none;
   }
 
-  html[data-cargando='espera']::after {
-    content: '';
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    z-index: 3000;
-    width: 60px;
-    height: 60px;
-    margin: -30px 0 0 -30px;
-    border-radius: 50%;
-    border: 4px solid rgba(234, 179, 8, 0.25);
-    border-top-color: #eab308;
-    background: #141414;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
-    animation: nav-aparece 0.15s ease-out, nav-gira 0.8s linear infinite;
-    pointer-events: none;
-  }
-
   @keyframes nav-barra { from { transform: scaleX(0.06); } to { transform: scaleX(0.94); } }
-  @keyframes nav-gira { to { rotate: 360deg; } }
-  @keyframes nav-aparece { from { opacity: 0; scale: 0.8; } }
-
-  @media (prefers-reduced-motion: reduce) {
-    html[data-cargando='espera']::after { animation-duration: 0.15s, 2.4s; }
-  }
 </style>

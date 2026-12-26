@@ -1,0 +1,132 @@
+---
+// src/components/shared/Bolitas.astro
+//
+// El icono de la marca llenándose de oro: el indicador de carga entre páginas.
+//
+// Va de "icono sin relleno" a "icono relleno" (public/assets/Broquelizate-logos),
+// con las mismas medidas y el mismo degradado. Las bolitas doradas siempre están
+// completas; lo que se mueve es una tapa del color del fondo, recortada al hueco
+// del aro. Así el oro nunca se deforma y la orilla puede ondular.
+//
+// Son <div> y no un <svg> a propósito: Safari redibuja a mano lo que se anima
+// dentro de un SVG, y en una página pesada el icono se quedaba congelado. Un <div>
+// que solo cambia de `transform` lo mueve la tarjeta gráfica y va siempre fluido.
+//
+// Es un <template>: no se pinta hasta que Navegacion.astro lo copia.
+
+// Medidas del archivo original, que es un cuadro de 1200 × 1200.
+const RADIO = 289.47;
+const ARO = 48.83; // el grosor del aro en "sin relleno"
+/** Centro de cada bolita, en el orden en que se llenan. */
+const BOLITAS = [
+  [311.47, 822.33],
+  [892.53, 826.55],
+  [606.1, 322.03],
+];
+
+const pct = (parte: number, total: number) => `${((parte / total) * 100).toFixed(2)}%`;
+const medidas = `--lado:${pct(RADIO * 2, 1200)};--aro:${pct(ARO, RADIO * 2)}`;
+---
+
+<template id="nav-bolitas">
+  <div class="bolitas" role="status" aria-label="Cargando">
+    <div class="icono" style={medidas}>
+      {BOLITAS.map(([x, y]) => (
+        <div class="bola" style={`left:${pct(x - RADIO, 1200)};top:${pct(y - RADIO, 1200)}`}>
+          <div class="hueco"><div class="tapa"></div></div>
+        </div>
+      ))}
+    </div>
+  </div>
+</template>
+
+<style>
+  .bolitas {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 3000;
+    width: 100px;
+    height: 100px;
+    margin: -50px 0 0 -50px;
+    border-radius: 50%;
+    background: #141414;
+    box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.28), 0 14px 40px rgba(0, 0, 0, 0.35);
+    animation: bolitas-entra 0.2s ease-out;
+    pointer-events: none;
+  }
+
+  /* Un poco arriba del centro: así las tres bolitas quedan centradas a la vista. */
+  .icono {
+    position: absolute;
+    top: 17px;
+    left: 20px;
+    width: 60px;
+    height: 60px;
+    animation: bolitas-late 2s infinite;
+  }
+
+  .bola {
+    position: absolute;
+    width: var(--lado);
+    height: var(--lado);
+    border-radius: 50%;
+    background: linear-gradient(90deg, #dda517, #b57a11 31.98%, #fdd649 68.02%, #eccb34);
+  }
+
+  .hueco {
+    position: absolute;
+    inset: var(--aro);
+    border-radius: 50%;
+    overflow: hidden;
+    isolation: isolate; /* sin esto, algunos Safari no recortan en círculo lo que se mueve */
+  }
+
+  /* Más ancha que el hueco, para poder correrse de lado sin que se acabe la ola. */
+  .tapa {
+    position: absolute;
+    top: -2%;
+    left: -5%;
+    width: 220%;
+    height: 118%;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 116' preserveAspectRatio='none'%3E%3Cpath fill='%23141414' d='M0 0H200V108q-25 16-50 0t-50 0-50 0-50 0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+  }
+  .bola:nth-child(1) .tapa { animation: bolitas-1 2s infinite; }
+  .bola:nth-child(2) .tapa { animation: bolitas-2 2s infinite; }
+  .bola:nth-child(3) .tapa { animation: bolitas-3 2s infinite; }
+
+  /* Las tres comparten la misma vuelta: se llenan una por una, se quedan llenas un
+     momento y se vacían juntas. */
+  @keyframes bolitas-1 {
+    0% { transform: translate(0, 0); animation-timing-function: cubic-bezier(0.35, 0, 0.35, 1); }
+    24%, 82% { transform: translate(-45%, -100%); animation-timing-function: ease-in; }
+    98%, 100% { transform: translate(0, 0); }
+  }
+  @keyframes bolitas-2 {
+    0%, 17% { transform: translate(0, 0); animation-timing-function: cubic-bezier(0.35, 0, 0.35, 1); }
+    41%, 82% { transform: translate(-45%, -100%); animation-timing-function: ease-in; }
+    98%, 100% { transform: translate(0, 0); }
+  }
+  @keyframes bolitas-3 {
+    0%, 34% { transform: translate(0, 0); animation-timing-function: cubic-bezier(0.35, 0, 0.35, 1); }
+    58%, 82% { transform: translate(-45%, -100%); animation-timing-function: ease-in; }
+    98%, 100% { transform: translate(0, 0); }
+  }
+
+  /* Un latido al quedar llenas las tres. Lo da el icono entero y no cada bolita:
+     con una animación por bolita, Safari llegaba a borrar alguna. */
+  @keyframes bolitas-late {
+    0%, 55% { transform: scale(1); }
+    62% { transform: scale(1.07); }
+    72%, 100% { transform: scale(1); }
+  }
+  @keyframes bolitas-entra { from { opacity: 0; transform: scale(0.8); } }
+
+  /* Quien pidió menos movimiento ve el icono lleno, respirando. */
+  @media (prefers-reduced-motion: reduce) {
+    .bolitas { animation: none; }
+    .bola .tapa { display: none; }
+    .icono { animation: bolitas-respira 1.4s ease-in-out infinite alternate; }
+  }
+  @keyframes bolitas-respira { from { opacity: 0.45; } }
+</style>
