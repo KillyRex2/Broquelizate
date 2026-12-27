@@ -6,6 +6,8 @@
 // (ticketGenerator). Las dos salen de aquí, para que lo que se ve en el teléfono
 // y lo que se imprime no puedan decir cosas distintas.
 
+import type { Parte } from '@/utils/pago-dividido';
+
 export interface Tienda {
   nombre: string;
   direccion: string;
@@ -29,6 +31,8 @@ export interface DatosDelTicket {
   productos: { name: string; quantity: number; price: number; engraving?: { notes?: string | null } | null }[];
   total: number;
   metodoDePago: string;
+  /** Con qué se pagó cada parte, si la venta se cobró con varios métodos. */
+  pagos?: Parte[];
   tienda?: Tienda;
   /** Cuándo fue la venta. Sin ella se usa la hora actual. */
   fecha?: Date | string | number | null;
@@ -108,7 +112,8 @@ export function armarTicket(d: DatosDelTicket): Ticket {
 
   totales.push(
     { etiqueta: 'Total', importe: pesos(d.total), tipo: 'total' },
-    { etiqueta: nombreDelMetodo(d.metodoDePago), importe: pesos(d.total), tipo: 'pago' },
+    ...(d.pagos?.length ? d.pagos : [{ metodo: d.metodoDePago, monto: d.total }])
+      .map((p): Renglon => ({ etiqueta: nombreDelMetodo(p.metodo), importe: pesos(p.monto), tipo: 'pago' })),
   );
   if ((d.recibido ?? 0) > 0) totales.push({ etiqueta: 'Recibido', importe: pesos(d.recibido!), tipo: 'pago' });
   if ((d.cambio ?? 0) > 0) totales.push({ etiqueta: 'Vuelto', importe: pesos(d.cambio!), tipo: 'cambio' });

@@ -10,6 +10,7 @@ import { packageForItems } from '@/utils/shipping';
 import { parseCustomizationData } from '@/utils/customization';
 import { formatDateTime } from '@/utils/datetime';
 import { estaSinPagar, etiquetaDeEstado } from '@/utils/order-status';
+import { PAGO_DIVIDIDO, partesDelPedido } from '@/utils/pago-dividido';
 
 interface ShippingAddress {
   streetAddress: string;
@@ -109,6 +110,9 @@ const extraChargesDetail = normalizeExtras(rawAddress.extraCharges ?? []);
 const adHocItemsDetail = normalizeAdHoc(rawAddress.adHocItems ?? []);
 const legacyChargeDescription: string = rawAddress.additionalChargeDescription || '';
 
+// Con qué se pagó cada parte, si la venta se cobró con varios métodos.
+const pagos = order.paymentMethod === PAGO_DIVIDIDO ? partesDelPedido(order) : [];
+
 // shippingCost = lo que pagó el cliente · labelCost = lo que costó la guía en Envia
 const labelCost = (order as any).labelCost as number | null | undefined;
 const chargedShippingText = order.shippingCost == null ? null : order.shippingCost > 0 ? formatCurrency(order.shippingCost) : 'Gratis';
@@ -149,6 +153,7 @@ const sinPagar = estaSinPagar(order.status);
   <div id="total-data" style="display:none;">{order.total ?? 0}</div>
   <div id="order-number-data" style="display:none;">{order.orderNumber || order.id.slice(0,8)}</div>
   <div id="payment-method-data" style="display:none;">{order.paymentMethod || 'Desconocido'}</div>
+  <div id="pagos-data" style="display:none;">{JSON.stringify(pagos)}</div>
   <div id="discount-data" style="display:none;">{discount}</div>
   <div id="additional-charges-data" style="display:none;">{additionalCharges}</div>
   <div id="additional-charge-desc-data" style="display:none;">{extraChargesDetail.length ? JSON.stringify(extraChargesDetail) : legacyChargeDescription}</div>
@@ -495,6 +500,9 @@ const sinPagar = estaSinPagar(order.status);
               <span class={`status-pill status-${order.status}`}>{etiquetaDeEstado(order.status)}</span>
             </div>
             <div class="detail-row"><span class="detail-key">Método de pago</span><span class="detail-val">{order.paymentMethod || 'No especificado'}</span></div>
+            {pagos.map(p => (
+              <div class="detail-row detail-parte"><span class="detail-key">{p.metodo}</span><span class="detail-val">{formatCurrency(p.monto)}</span></div>
+            ))}
           </div>
         </section>
 
@@ -798,6 +806,7 @@ const sinPagar = estaSinPagar(order.status);
     /* Detalles laterales */
     .detail-list { display: flex; flex-direction: column; gap: 14px; }
     .detail-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .detail-parte { padding-left: 14px; border-left: 2px solid var(--line-strong); }
     .detail-key { font-size: 0.85rem; color: var(--txt-dim); flex-shrink: 0; }
     .detail-val { font-size: 0.88rem; font-weight: 600; color: var(--txt); text-align: right; }
     .kv-key { font-size: 0.72rem; color: var(--txt-faint); margin: 0 0 3px; }
@@ -911,6 +920,7 @@ const sinPagar = estaSinPagar(order.status);
           productos: products,
           total,
           metodoDePago: paymentMethod,
+          pagos: JSON.parse(document.getElementById('pagos-data')?.textContent || '[]'),
           descuento: discountValue,
           envio,
           montoAgregado: Math.round((additionalChargesValue - envio) * 100) / 100,

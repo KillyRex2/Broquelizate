@@ -3,6 +3,7 @@
 import { Icon } from 'astro-icon/components';
 import { actions } from 'astro:actions';
 import '@/assets/styles/pos-theme.css';
+import { METODOS_DE_MOSTRADOR, PAGO_DIVIDIDO, VENTA_A_CREDITO } from '@/utils/pago-dividido';
 
 type Client = {
   id: number;
@@ -57,14 +58,14 @@ const clientsList: Client[] = clientsData?.clients || [];
     }
   })();
 </script>
-<div class="cobro pos-theme flex flex-col lg:flex-row min-h-full lg:h-screen bg-[var(--pos-bg)] font-sans text-[var(--pos-txt)] lg:rounded-lg relative lg:overflow-hidden">
+<div class="cobro pos-theme flex flex-col lg:flex-row min-h-full bg-[var(--pos-bg)] font-sans text-[var(--pos-txt)] lg:rounded-lg relative lg:overflow-hidden">
   <!-- Luz de fondo: los mismos orbes del dashboard -->
   <div class="pos-ambient" aria-hidden="true">
     <span class="orb-gold"></span>
     <span class="orb-violet"></span>
     <span class="orb-grid"></span>
   </div>
-  <main class="cobro-datos lg:flex-1 lg:min-w-0 lg:p-8 lg:overflow-y-auto lg:space-y-8">
+  <main class="cobro-datos lg:flex-1 lg:min-w-0 lg:p-8 lg:space-y-8">
     <header class="flex items-center justify-between lg:border-b border-[var(--pos-line)] lg:pb-4">
       <div class="flex flex-1 items-center gap-2 lg:gap-3">
         <a href="/admin/sale" aria-label="Volver a la venta" class="lg:hidden -ml-2 flex h-11 w-11 items-center justify-center rounded-xl text-[var(--pos-txt)] active:bg-[var(--pos-sunken)]">
@@ -131,7 +132,8 @@ const clientsList: Client[] = clientsData?.clients || [];
   </main>
 
   <!-- Aside Resumen y Pago -->
-  <aside class="cobro-panel lg:w-full lg:max-w-md shrink-0 pos-card lg:p-8 lg:space-y-8 lg:rounded-l-lg">
+  {/* El hueco de abajo es para la barra de "Finalizar venta", que flota encima. */}
+  <aside class="cobro-panel lg:w-full lg:max-w-md shrink-0 pos-card lg:p-8 lg:pb-32 lg:space-y-8 lg:rounded-l-lg">
     <!-- Resumen del pedido -->
     <section class="cobro-resumen space-y-3 lg:space-y-6">
       <h2 class="text-lg lg:text-2xl font-bold lg:font-extrabold text-[var(--pos-txt)]">Resumen del pedido</h2>
@@ -223,6 +225,30 @@ const clientsList: Client[] = clientsData?.clients || [];
           </div>
           <p id="credit-sale-info" class="text-xs text-[var(--pos-txt-2)] mt-2 pl-10">Selecciona un cliente para habilitar esta opción.</p>
         </label>
+
+        <!-- Pago dividido: una parte con cada método -->
+        <div class="cobro-dividido max-lg:col-span-2 pos-card pos-card-hover rounded-lg has-[:checked]:border-yellow-500 has-[:checked]:bg-yellow-500/10 transition-all">
+          <label class="flex items-center gap-4 p-3.5 lg:p-4 cursor-pointer">
+            <input type="radio" name="payment-method" value={PAGO_DIVIDIDO} class="h-5 w-5 focus:ring-yellow-500 text-[var(--pos-gold)]" />
+            <Icon name="mdi:call-split" class="h-6 w-6 text-[var(--pos-txt-2)]" />
+            <span class="font-semibold text-[var(--pos-txt)]">{PAGO_DIVIDIDO}</span>
+          </label>
+          <div id="split-panel" class="cobro-partes px-3.5 lg:px-4 pb-3.5 lg:pb-4">
+            {METODOS_DE_MOSTRADOR.map((metodo, i) => (
+              <div class="cobro-parte">
+                <label for={`split-${i}`}>
+                  {metodo}
+                  {metodo === VENTA_A_CREDITO && <small id="split-credit-info">Selecciona un cliente</small>}
+                </label>
+                <button type="button" class="cobro-resto" hidden aria-label={`Poner lo que falta en ${metodo}`}>Lo que falta</button>
+                <span class="cobro-monto">
+                  <input id={`split-${i}`} data-metodo={metodo} type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" disabled={metodo === VENTA_A_CREDITO} />
+                </span>
+              </div>
+            ))}
+            <div id="split-status" class="cobro-estado" role="status"></div>
+          </div>
+        </div>
       </div>
     </section>
   </aside>
@@ -254,6 +280,37 @@ const clientsList: Client[] = clientsData?.clients || [];
   /* Sólido: translúcido, el contenido se leía por debajo de los botones. */
   .cobro-barra { background: var(--pos-raised); }
 
+  /* Pago dividido: un renglón por método y, abajo, cuánto falta. */
+  .cobro-dividido:not(:has(input[type='radio']:checked)) .cobro-partes { display: none; }
+  .cobro-parte { display: flex; align-items: center; gap: 10px; min-height: 52px; }
+  .cobro-parte > label { flex: 1; min-width: 0; font-weight: 600; line-height: 1.2; }
+  .cobro-parte small { display: block; font-size: 0.72rem; font-weight: 400; color: var(--pos-txt-2); }
+  .cobro-parte small[hidden] { display: none; }
+  .cobro-resto {
+    padding: 10px 6px; font-size: 0.8rem; font-weight: 600; white-space: nowrap;
+    color: var(--pos-gold); text-decoration: underline; text-underline-offset: 3px;
+  }
+  .cobro-resto[hidden] { display: none; }
+  .cobro-monto { position: relative; flex: 0 0 124px; }
+  .cobro-monto::before {
+    content: '$'; position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+    color: var(--pos-txt-3); pointer-events: none;
+  }
+  .cobro-monto input {
+    width: 100%; height: 44px; padding: 0 12px 0 26px; text-align: right; font-weight: 600;
+    font-variant-numeric: tabular-nums; border: 1px solid var(--pos-line-strong); border-radius: 8px;
+  }
+  .cobro-monto input:focus { border-color: var(--pos-gold-vivo); box-shadow: 0 0 0 1px var(--pos-gold-vivo); outline: none; }
+  .cobro-monto input:disabled { opacity: 0.45; cursor: not-allowed; }
+  .cobro-estado {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    margin-top: 8px; padding: 10px 12px; border-radius: 8px;
+    font-weight: 700; color: var(--pos-txt-2); background: var(--pos-sunken);
+  }
+  .cobro-estado[data-estado='falta'] { color: var(--pos-warn); }
+  .cobro-estado[data-estado='sobra'] { color: var(--pos-danger); }
+  .cobro-estado[data-estado='listo'] { color: var(--pos-ok); }
+
   /* En el celular las dos columnas se deshacen en una sola lista, en el orden en
      que se cobra: a quién, cuánto, cómo paga. Lo demás queda abajo, porque el
      carrito se acaba de ver en la pantalla anterior. */
@@ -271,6 +328,7 @@ const clientsList: Client[] = clientsData?.clients || [];
       background: var(--pos-card-fondo); box-shadow: var(--pos-card-sombra);
     }
     .cobro-efectivo:not(:has(input[type='radio']:checked)) .cobro-recibido { display: none; }
+    .cobro-parte input { font-size: 16px; } /* con menos, el iPhone acerca la pantalla */
     .cobro-barra { order: 6; margin: auto -12px 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); box-shadow: 0 -10px 24px -16px rgba(0, 0, 0, 0.35); }
   }
 </style>
@@ -287,6 +345,7 @@ const clientsList: Client[] = clientsData?.clients || [];
   import { readPosAdHoc, clearPosAdHoc, adHocTotal, adHocLineTotal, type PosAdHocItem } from '@/utils/pos-adhoc';
   import { optimizeImage, IMG_WIDTH } from '@/utils/images';
   import { pesos } from '@/utils/ticket';
+  import { EFECTIVO, PAGO_DIVIDIDO, VENTA_A_CREDITO, metodoDe, parteACredito, repartir, type Parte } from '@/utils/pago-dividido';
 
    type Client = {
     id: number;
@@ -361,6 +420,8 @@ const clientsList: Client[] = clientsData?.clients || [];
     const finalizeSaleBtn = document.getElementById('finalize-sale-btn');
     const discardSaleBtn = document.getElementById('discard-sale-btn');
     const cashRadio = document.getElementById('cash-radio') as HTMLInputElement | null;
+    const splitInputs = [...document.querySelectorAll<HTMLInputElement>('#split-panel input')];
+    const splitStatusEl = document.getElementById('split-status');
 
     const applyDiscountBtn = document.getElementById('apply-discount-btn');
     const discountApplyRowEl = document.getElementById('discount-apply-row');
@@ -541,7 +602,37 @@ const clientsList: Client[] = clientsData?.clients || [];
     const formatCurrency = pesos;
 
     /** Acepta "2,000": con parseFloat a secas eso son 2 pesos. */
-    const montoRecibido = () => parseFloat((amountReceivedEl?.value || '').replace(/[^\d.]/g, '')) || 0;
+    const aMonto = (texto = '') => parseFloat(texto.replace(/[^\d.]/g, '')) || 0;
+    const montoRecibido = () => aMonto(amountReceivedEl?.value);
+    const totalDeVenta = () => subtotalDeVenta() + additionalAmount - discountInfo.amount;
+
+    const capturado = (): Parte[] => splitInputs.map(i => ({ metodo: i.dataset.metodo!, monto: aMonto(i.value) }));
+
+    function updateSplit() {
+      const { partes, falta, feria, sobra } = repartir(capturado(), totalDeVenta());
+      const vacio = !partes.length && !feria;
+
+      for (const input of splitInputs) {
+        const boton = input.closest('.cobro-parte')?.querySelector<HTMLButtonElement>('.cobro-resto');
+        // Solo en los renglones vacíos, y cuando ya se escribió algo: antes de
+        // eso "lo que falta" es todo, y para eso está el método solo.
+        if (boton) boton.hidden = vacio || falta <= 0 || input.disabled || input.value.trim() !== '';
+      }
+
+      if (!splitStatusEl) return;
+      const [estado, texto, importe] =
+        vacio ? ['', 'Escribe cuánto paga con cada método', '']
+        : sobra > 0 ? ['sobra', 'Se pasa por', formatCurrency(sobra)]
+        : falta > 0 ? ['falta', 'Falta', formatCurrency(falta)]
+        : feria > 0 ? ['listo', 'Completo · Feria', formatCurrency(feria)]
+        : ['listo', 'Completo', formatCurrency(totalDeVenta())];
+      splitStatusEl.dataset.estado = estado;
+      splitStatusEl.replaceChildren(...[texto, importe].filter(Boolean).map(t => {
+        const s = document.createElement('span');
+        s.textContent = t;
+        return s;
+      }));
+    }
     
     function updateChange() {
       const subtotal = subtotalDeVenta();
@@ -560,6 +651,8 @@ const clientsList: Client[] = clientsData?.clients || [];
           changeRowEl.classList.add('hidden');
         }
       }
+
+      updateSplit();
     }
 
     function toggleCreditOption() {
@@ -574,6 +667,15 @@ const clientsList: Client[] = clientsData?.clients || [];
       if (!isClientSelected && creditSaleRadio.checked && cashRadio) {
         cashRadio.checked = true;
       }
+
+      // La misma regla en el pago dividido: sin cliente no hay a quién cargárselo.
+      const parteCredito = splitInputs.find(i => i.dataset.metodo === VENTA_A_CREDITO);
+      if (parteCredito) {
+        parteCredito.disabled = !isClientSelected;
+        if (!isClientSelected) parteCredito.value = '';
+      }
+      document.getElementById('split-credit-info')?.toggleAttribute('hidden', isClientSelected);
+      updateSplit();
     }
 
     async function handleApplyDiscount() {
@@ -650,12 +752,30 @@ const clientsList: Client[] = clientsData?.clients || [];
       if (!paymentMethodEl || !clientSelectEl) { ventaEnCurso = false; bloquearBotones(false); return; }
 
       const clientId = clientSelectEl.value ? parseInt(clientSelectEl.value, 10) : null;
-      const paymentMethod = paymentMethodEl.value;
       
       const subtotal = subtotalDeVenta();
       const total = subtotal + additionalAmount - discountInfo.amount;
 
-      if (paymentMethod === 'Venta a crédito' && !clientId) {
+      const reparto = paymentMethodEl.value === PAGO_DIVIDIDO ? repartir(capturado(), total) : null;
+      if (reparto && (!reparto.partes.length || reparto.falta > 0 || reparto.sobra > 0)) {
+        ventaEnCurso = false;
+        bloquearBotones(false);
+        Alert.error(
+          'El pago no está completo',
+          reparto.sobra > 0
+            ? `Las partes se pasan del total por ${formatCurrency(reparto.sobra)}. Solo el efectivo puede dar feria.`
+            : `Falta repartir ${formatCurrency(reparto.falta)} de ${formatCurrency(total)}.`
+        );
+        return;
+      }
+
+      // Si todo quedó en un solo método es una venta normal, aunque se haya
+      // capturado desde "Pago dividido".
+      const pagos = reparto && reparto.partes.length > 1 ? reparto.partes : undefined;
+      const paymentMethod = reparto ? metodoDe(reparto.partes) : paymentMethodEl.value;
+      const aCredito = pagos ? parteACredito(pagos) : paymentMethod === VENTA_A_CREDITO ? total : 0;
+
+      if (aCredito > 0 && !clientId) {
         ventaEnCurso = false;
         bloquearBotones(false);
         Alert.error(
@@ -700,6 +820,7 @@ const clientsList: Client[] = clientsData?.clients || [];
           tax: 0,
           total,
           paymentMethod,
+          pagos,
         };
 
         const response = await fetch('/api/create-order', {
@@ -733,8 +854,12 @@ const clientsList: Client[] = clientsData?.clients || [];
         const observaciones = (document.getElementById('show-on-receipt') as HTMLInputElement | null)?.checked
           ? (document.getElementById('observation') as HTMLTextAreaElement | null)?.value
           : undefined;
-        const recibido = paymentMethod === 'Efectivo' ? montoRecibido() : 0;
-        // En una venta a crédito el servidor ya le sumó este total al adeudo, pero
+        // En un pago dividido lo recibido solo se imprime si hubo feria: si no,
+        // repetiría el renglón del efectivo.
+        const recibido = reparto
+          ? (reparto.feria > 0 ? capturado().find(x => x.metodo === EFECTIVO)?.monto ?? 0 : 0)
+          : paymentMethod === EFECTIVO ? montoRecibido() : 0;
+        // Lo que va a crédito el servidor ya se lo sumó al adeudo, pero
         // la lista que tiene el navegador trae el saldo de ANTES. Se suma aquí para
         // que el papel diga lo mismo que el panel.
         const saldoPrevio = Number(selectedClient?.current_balance) || 0;
@@ -756,16 +881,17 @@ const clientsList: Client[] = clientsData?.clients || [];
             ],
             total,
             metodoDePago: paymentMethod,
+            pagos,
             descuento: discountInfo.amount,
             montoAgregado: additionalAmount,
             detalleDelMonto: posExtras,
             recibido,
-            cambio: Math.max(0, recibido - total),
+            cambio: reparto ? reparto.feria : Math.max(0, recibido - total),
             observaciones,
             cliente: selectedClient && {
               name: selectedClient.name,
               phone: selectedClient.phone,
-              balance: paymentMethod === 'Venta a crédito' ? saldoPrevio + total : saldoPrevio,
+              balance: saldoPrevio + aCredito,
             },
           }, {
             exito: true,
@@ -820,6 +946,13 @@ const clientsList: Client[] = clientsData?.clients || [];
     // Event Listeners
     clientSelectEl?.addEventListener('change', toggleCreditOption);
     amountReceivedEl?.addEventListener('input', updateChange);
+    for (const input of splitInputs) {
+      input.addEventListener('input', updateSplit);
+      input.closest('.cobro-parte')?.querySelector('.cobro-resto')?.addEventListener('click', () => {
+        input.value = repartir(capturado(), totalDeVenta()).falta.toFixed(2);
+        updateSplit();
+      });
+    }
     document.querySelectorAll('input[name="payment-method"]').forEach(radio => {
       radio.addEventListener('change', updateChange);
     });

@@ -15,6 +15,7 @@ import { getSession } from 'auth-astro/server';
 import { AMOUNT_TOLERANCE } from '@/utils/checkout';
 import { describeSchemaError } from '@/utils/db-errors';
 import { normalizeAdHoc, adHocTotal, type PosAdHocItem } from '@/utils/pos-adhoc';
+import { PAGO_DIVIDIDO, VENTA_A_CREDITO, cubrenElTotal, limpiarPartes, metodoDe, parteACredito } from '@/utils/pago-dividido';
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -238,6 +239,23 @@ async function handlePosOrder(data: any, session: any) {
     console.warn(`⚠️ Total mismatch: client=${clientTotal}, server=${serverTotal}`);
   }
 
+  // Pago dividido: las partes tienen que sumar justo lo que cuesta la venta aquí,
+  // no lo que creía el navegador. Con un solo método el total del servidor manda
+  // y ya; con varios no hay forma de saber a cuál ajustarle la diferencia.
+  const pagos = data.paymentMethod === PAGO_DIVIDIDO ? limpiarPartes(data.pagos) : [];
+  if (data.paymentMethod === PAGO_DIVIDIDO && !cubrenElTotal(pagos, serverTotal)) {
+    return json({
+      error: `Los pagos no suman el total, que es de $${serverTotal.toFixed(2)}. Revisa los montos; si el total no coincide con el de la pantalla, cambió el precio de un producto: quítalo del carrito y vuelve a agregarlo.`,
+    }, 409);
+  }
+  const paymentMethod: string = pagos.length ? metodoDe(pagos) : data.paymentMethod || 'Desconocido';
+
+  // Lo que se queda debiendo: todo, si la venta es a crédito, o solo esa parte.
+  const aCredito = pagos.length ? parteACredito(pagos) : paymentMethod === VENTA_A_CREDITO ? serverTotal : 0;
+  if (aCredito > 0 && !data.clientId) {
+    return json({ error: 'Selecciona un cliente para vender a crédito.' }, 400);
+  }
+
   const orderId = uuidv4();
   const orderNumber = `ORD-${Date.now()}`;
 
@@ -268,11 +286,12 @@ async function handlePosOrder(data: any, session: any) {
     shippingAddress: JSON.stringify({
       ...(data.shippingAddress || {}),
       ...(adHocItems.length ? { adHocItems } : {}),
+      ...(pagos.length > 1 ? { pagos } : {}),
     }),
     subtotal: subtotalVenta,
     tax,
     total: serverTotal,
-    paymentMethod: data.paymentMethod || 'Desconocido',
+    paymentMethod,
     status: 'completed',
     createdAt: new Date(),
     clientId: data.clientId || null,
@@ -348,10 +367,9 @@ async function handlePosOrder(data: any, session: any) {
 
   // Venta a crédito: el saldo del cliente entra en la misma transacción.
   // Si la venta no se guarda, el saldo tampoco se mueve.
-  const esCredito = (data.paymentMethod || '') === 'Venta a crédito';
-  if (esCredito && data.clientId) {
+  if (aCredito > 0) {
     escrituras.push(
-      db.run(sql`UPDATE client SET saldo_actual = saldo_actual + ${serverTotal} WHERE id = ${Number(data.clientId)}`),
+      db.run(sql`UPDATE client SET saldo_actual = saldo_actual + ${aCredito} WHERE id = ${Number(data.clientId)}`),
     );
   }
 
@@ -363,7 +381,7 @@ async function handlePosOrder(data: any, session: any) {
     customerEmail,
     clientId: data.clientId || null,
     total: serverTotal,
-    creditBalanceUpdated: esCredito && !!data.clientId,
+    creditBalanceUpdated: aCredito > 0,
     message: 'Orden creada exitosamente',
   });
 }
