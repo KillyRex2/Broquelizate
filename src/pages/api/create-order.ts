@@ -279,18 +279,22 @@ async function handlePosOrder(data: any, session: any) {
     externalReference: idempotencyKey,
   } as any));
 
-  escrituras.push(db.insert(order_items).values(validatedItems.map(item => ({
-    id: uuidv4(),
-    orderId,
-    productId: item.id,
-    productName: item.name,
-    quantity: item.quantity,
-    price: item.price,
-    subtotal: item.price * item.quantity,
-    variantCombinationId: item.variantCombinationId || null,
-    variantDescription: item.variantDescription || null,
-    engraving: item.engraving || null,
-  })) as any));
+  // Una venta de puros productos momentáneos no tiene renglones de catálogo, e
+  // insertar una lista vacía es un error: la venta entera se perdía.
+  if (validatedItems.length > 0) {
+    escrituras.push(db.insert(order_items).values(validatedItems.map(item => ({
+      id: uuidv4(),
+      orderId,
+      productId: item.id,
+      productName: item.name,
+      quantity: item.quantity,
+      price: item.price,
+      subtotal: item.price * item.quantity,
+      variantCombinationId: item.variantCombinationId || null,
+      variantDescription: item.variantDescription || null,
+      engraving: item.engraving || null,
+    })) as any));
+  }
 
   // Stock. El mostrador puede vender aunque quede en negativo: el negativo es
   // la señal para revisar inventario, no para perder la venta.
