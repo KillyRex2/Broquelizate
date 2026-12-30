@@ -999,7 +999,17 @@ export const updateOrderShippingAddress = defineAction({
   handler: async (input, context) => {
     assertAdmin(context); // antes bastaba con tener sesión
     try {
-      const shippingAddressJson = JSON.stringify(input.shippingAddress);
+      // En una venta de mostrador este campo también guarda cómo se pagó, los
+      // montos adicionales y los productos momentáneos: corregir la dirección
+      // no debe borrarlos.
+      const [pedido] = await db.select({ guardado: orders.shippingAddress }).from(orders).where(eq(orders.id, input.orderId));
+      let anterior: Record<string, unknown> = {};
+      try { anterior = JSON.parse(pedido?.guardado || '{}') || {}; } catch { /* ilegible: no hay nada que conservar */ }
+      const { extraCharges, additionalChargeDescription, adHocItems, pagos } = anterior;
+
+      const shippingAddressJson = JSON.stringify({
+        ...input.shippingAddress, extraCharges, additionalChargeDescription, adHocItems, pagos,
+      });
 
       await db.update(orders)
         .set({

@@ -4,6 +4,7 @@ import { db, orders, order_items, Product, ProductImage, gte, inArray } from 'as
 import { z } from 'astro:schema';
 import { assertAdmin } from '../_guard';
 import { esVenta } from '@/utils/order-status';
+import { partesDelPedido } from '@/utils/pago-dividido';
 import { localParts, dayKey, startOfDay, endOfDay, startOfYear } from '@/utils/datetime';
 
 /**
@@ -38,6 +39,7 @@ type OrderRow = {
   total: number | null;
   subtotal: number | null;
   paymentMethod: string;
+  shippingAddress: string | null;
   status: string;
   createdAt: Date | null;
 };
@@ -211,11 +213,13 @@ export const getSalesStats = defineAction({
       // --- Métodos de pago ---
       const paymentMap = new Map<string, { method: string; sales: number; revenue: number }>();
       for (const o of inRange) {
-        const key = o.paymentMethod || 'Desconocido';
-        if (!paymentMap.has(key)) paymentMap.set(key, { method: key, sales: 0, revenue: 0 });
-        const entry = paymentMap.get(key)!;
-        entry.sales += 1;
-        entry.revenue += o.total ?? 0;
+        // Un pago dividido cuenta en cada método con su parte.
+        for (const { metodo, monto } of partesDelPedido(o)) {
+          if (!paymentMap.has(metodo)) paymentMap.set(metodo, { method: metodo, sales: 0, revenue: 0 });
+          const entry = paymentMap.get(metodo)!;
+          entry.sales += 1;
+          entry.revenue += monto;
+        }
       }
       const paymentMethods = Array.from(paymentMap.values()).sort((a, b) => b.revenue - a.revenue);
 

@@ -1,29 +1,50 @@
 ---
 // src/components/admin/SalesByPaymentMethod.astro
 import { db, orders } from 'astro:db';
-import { sql, and, gte, notInArray } from 'drizzle-orm';
+import { sql, and, eq, gte, ne, notInArray } from 'drizzle-orm';
 import { NO_ES_VENTA } from '@/utils/order-status';
 import { TZ_SQL_OFFSET } from '@/utils/datetime';
+import { PAGO_DIVIDIDO, partesDelPedido } from '@/utils/pago-dividido';
 
 const now = new Date();
 const twoYearsAgo = new Date(now.getFullYear() - 2, now.getMonth(), now.getDate());
 
-type Row = { day: string; paymentMethod: string; totalSales: number; orderCount: number; };
+// orderCount: en cuántos pedidos se usó ese método. orders: pedidos que suma al
+// total; en un pago dividido solo lo lleva la primera parte, para no contarlo dos veces.
+type Row = { day: string; paymentMethod: string; totalSales: number; orderCount: number; orders: number };
 
 // Igual que en RevenueChart: DATE() a secas agrupa por el día UTC.
 const diaDelNegocio = sql<string>`DATE(${orders.createdAt}, ${TZ_SQL_OFFSET})`;
 
-const paymentSeries: Row[] = await db.select({
+const vigentes = and(notInArray(orders.status, NO_ES_VENTA), gte(orders.createdAt, twoYearsAgo));
+
+const deUnMetodo = await db.select({
   day: diaDelNegocio,
   paymentMethod: orders.paymentMethod,
   totalSales: sql<number>`SUM(${orders.total})`.mapWith(Number),
   orderCount: sql<number>`COUNT(*)`.mapWith(Number)
 })
 .from(orders)
-.where(and(notInArray(orders.status, NO_ES_VENTA), gte(orders.createdAt, twoYearsAgo)))
+.where(and(vigentes, ne(orders.paymentMethod, PAGO_DIVIDIDO)))
 .groupBy(sql`${diaDelNegocio}, ${orders.paymentMethod}`)
-.orderBy(sql`${diaDelNegocio} ASC`)
 .all();
+
+const divididos = await db.select({
+  day: diaDelNegocio,
+  paymentMethod: orders.paymentMethod,
+  total: orders.total,
+  shippingAddress: orders.shippingAddress,
+})
+.from(orders)
+.where(and(vigentes, eq(orders.paymentMethod, PAGO_DIVIDIDO)))
+.all();
+
+const paymentSeries: Row[] = [
+  ...deUnMetodo.map(r => ({ ...r, orders: r.orderCount })),
+  ...divididos.flatMap(p => partesDelPedido(p).map(({ metodo, monto }, i) => ({
+    day: p.day, paymentMethod: metodo, totalSales: monto, orderCount: 1, orders: i === 0 ? 1 : 0,
+  }))),
+];
 
 const colorPalette = [
   'rgba(234,179,8,0.85)',
@@ -95,6 +116,7 @@ const serialized = { paymentSeries, colorPalette };
     paymentMethod: string;
     totalSales: number;
     orderCount: number;
+    orders: number;
   };
 
   type Serialized = {
@@ -152,7 +174,7 @@ const serialized = { paymentSeries, colorPalette };
         revenueMap.set(m, (revenueMap.get(m) || 0) + rev);
         countMap.set(m, (countMap.get(m) || 0) + cnt);
         totalRevenue += rev;
-        totalOrders += cnt;
+        totalOrders += Number(row.orders || 0);
       }
     });
 
