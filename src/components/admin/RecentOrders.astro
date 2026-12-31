@@ -1,100 +1,46 @@
 ---
-// src/components/admin/ActivityFeed.astro
-import { db, orders, order_items } from 'astro:db';
-import { desc, eq, notInArray } from 'drizzle-orm';
-import { NO_ES_VENTA } from '@/utils/order-status';
+// src/components/admin/RecentOrders.astro
+//
+// Las últimas ventas, cada una con su enlace.
+import { formatDate, formatDateTime } from '@/utils/datetime';
+import { pesos } from '@/utils/ticket';
+import type { Panel } from '@/utils/panel-de-ventas';
 
-// Últimas 5 órdenes
-const recentOrders = await db.select({
-  id: orders.id,
-  createdAt: orders.createdAt,
-  total: orders.total,
-  customerEmail: orders.customerEmail,
-  status: orders.status
-})
-.from(orders)
-.where(notInArray(orders.status, NO_ES_VENTA))
-.orderBy(desc(orders.createdAt))
-.limit(5)
-.all();
+interface Props { recientes: Panel['recientes'] }
+const { recientes } = Astro.props;
 
-// Items por orden
-const ordersWithItems = await Promise.all(
-  recentOrders.map(async order => {
-    const items = await db.select()
-      .from(order_items)
-      .where(eq(order_items.orderId, order.id))
-      .all();
-    return {
-      ...order,
-      items: items.map(i => i.productName)
-    };
-  })
-);
-
-const formatCurrency = (value: number) =>
-  new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(value);
-
-const getTimeAgo = (date: Date) => {
-  const now = new Date();
-  const diff = now.getTime() - new Date(date).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `Hace ${mins} minuto${mins!==1?'s':''}`;
-  const hours = Math.floor(mins/60);
-  if (hours < 24) return `Hace ${hours} hora${hours!==1?'s':''}`;
-  const days = Math.floor(hours/24);
-  return `Hace ${days} día${days!==1?'s':''}`;
+const haceCuanto = (fecha: Date) => {
+  const min = Math.floor((Date.now() - new Date(fecha).getTime()) / 60_000);
+  if (min < 1) return 'Ahora';
+  if (min < 60) return `Hace ${min} min`;
+  if (min < 24 * 60) return `Hace ${Math.floor(min / 60)} h`;
+  const dias = Math.floor(min / (24 * 60));
+  return dias < 7 ? `Hace ${dias} ${dias === 1 ? 'día' : 'días'}` : formatDate(fecha, { day: 'numeric', month: 'short' });
 };
-
-const getCustomerName = (email: string) =>
-  email.split('@')[0].replace(/[._]/g, ' ')
-    .split(' ')
-    .map(p => p.charAt(0).toUpperCase()+p.slice(1))
-    .join(' ');
+const lista = (p: string[]) => p.slice(0, 2).join(', ') + (p.length > 2 ? ` y ${p.length - 2} más` : '');
 ---
 
-<div class="p-6 bg-white shadow-lg rounded-2xl">
-  <h2 class="text-2xl font-semibold text-gray-800 mb-6 border-b pb-2">Actividad Reciente</h2>
-  {ordersWithItems.length > 0 ? (
-    <ul class="space-y-4">
-      {ordersWithItems.map(order => (
-        <li class="flex items-start space-x-4 hover:bg-gray-50 p-4 rounded-lg transition">
-          <div class="flex-shrink-0">
-            <div class="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center text-lg font-bold">
-              {getCustomerName(order.customerEmail).slice(0,2)}
-            </div>
-          </div>
-          <div class="flex-1">
-            <div class="flex justify-between items-center">
-              <div class="text-gray-900">
-                <span class="font-medium">{getCustomerName(order.customerEmail)}</span>
-                <span class="ml-1 text-sm text-gray-600">
-                  {order.status === 'completed' ? 'completó' : 'realizó'} un pedido
-                </span>
-              </div>
-              <div class="text-right">
-                <span class="text-lg font-semibold text-gray-800">{formatCurrency(order.total)}</span>
-                <div class="mt-1 text-xs text-gray-500">{getTimeAgo(order.createdAt)}</div>
-              </div>
-            </div>
-            {order.items.length > 0 && (
-              <div class="mt-2 text-sm text-gray-600">
-                <span class="font-medium">Productos:</span>
-                {order.items.slice(0,3).join(', ')}{order.items.length>3?` y ${order.items.length-3} más`:''}
-              </div>
-            )}
-          </div>
-        </li>
-      ))}
-    </ul>
-  ) : (
-    <p class="text-center text-gray-500 py-8">No hay actividad reciente</p>
-  )}
+{recientes.length === 0 ? <p class="panel-vacio">Todavía no hay ventas</p> : (
+  <ul>
+    {recientes.map(v => (
+      <li>
+        <a href={`/admin/orders/${v.id}`}>
+          <span class="quien">{v.cliente}</span>
+          <span class="total">{pesos(v.total)}</span>
+          <span class="que">{lista(v.productos)}</span>
+          <span class="cuando"><time datetime={v.createdAt.toISOString()} title={formatDateTime(v.createdAt)}>{haceCuanto(v.createdAt)}</time> · {v.metodo}</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+)}
 
-  <a href="/admin/orders" class="mt-6 block text-center bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg font-medium transition">
-    Ver todas las órdenes
-    <svg xmlns="http://www.w3.org/2000/svg" class="inline-block h-4 w-4 ml-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-    </svg>
-  </a>
-</div>
+<style>
+  li + li { border-top: 1px solid var(--linea); }
+  a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 16px; margin: 0 -10px; padding: 12px 10px; border-radius: 10px; color: var(--txt-2); font-size: 0.82rem; text-decoration: none; }
+  a:hover { background: rgba(255, 255, 255, 0.04); }
+  .quien, .que { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .quien { font-size: 0.92rem; font-weight: 600; color: #fff; }
+  .total { font-size: 0.92rem; font-weight: 700; text-align: right; color: #fff; font-variant-numeric: tabular-nums; }
+  .cuando { text-align: right; white-space: nowrap; }
+</style>

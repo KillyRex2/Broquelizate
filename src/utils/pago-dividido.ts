@@ -84,3 +84,6 @@ export function partesDelPedido(p: { paymentMethod: string | null; total: number
   }
   return [{ metodo: p.paymentMethod || 'Desconocido', monto: p.total ?? 0 }];
 }
+
+/** Todo lo que se cobra desde el punto de venta, no en la tienda en línea. */
+export const METODOS_DEL_POS = [...METODOS_DE_MOSTRADOR, PAGO_DIVIDIDO, 'mercadopago-pos'];

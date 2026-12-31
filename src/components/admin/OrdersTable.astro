@@ -16,7 +16,8 @@ import { db, orders, order_items, Client, count, eq, inArray, notInArray, desc, 
 import { unaccentSqlExpr, likePattern } from '@/utils/search';
 import { formatDate } from '@/utils/datetime';
 import { NO_ES_VENTA, estaSinPagar, etiquetaDeEstado } from '@/utils/order-status';
-import { METODOS_DE_MOSTRADOR, PAGO_DIVIDIDO } from '@/utils/pago-dividido';
+import { METODOS_DEL_POS as POS_METHODS } from '@/utils/pago-dividido';
+import { clienteDelPedido } from '@/utils/cliente-del-pedido';
 
 const PER_PAGE = 25;
 
@@ -32,8 +33,7 @@ const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
 // porque el POS (AdminCheckout) no manda deliveryMethod al crear el pedido y
 // normalizeDeliveryMethod lo resuelve como 'delivery': sin esto, cada venta
 // en el mostrador aparece como un envío a domicilio esperando guía.
-const POS_METHODS = [...METODOS_DE_MOSTRADOR, PAGO_DIVIDIDO, 'mercadopago-pos'];
-
+//
 // Lista literal para el IN. Son constantes escritas aquí, no entrada del
 // usuario; aun así se escapan las comillas. Se hace con sql.raw porque el
 // template de Drizzle no expande un array a lista de parámetros.
@@ -163,12 +163,7 @@ function leer(r: typeof rows[number]): Row {
   let addr: Record<string, any> = {};
   try { addr = JSON.parse(r.shippingAddress || '{}') || {}; } catch {}
 
-  const cliente =
-    addr.name?.trim() ||
-    addr.pickupName?.trim() ||
-    (r.clientId != null ? clientePor.get(r.clientId) : null) ||
-    r.customerEmail ||
-    'Sin nombre';
+  const cliente = clienteDelPedido(r, r.clientId != null ? clientePor.get(r.clientId) : null);
 
   const ciudad = addr.city?.trim() || '';
   const estadoMx = addr.state?.trim() || '';

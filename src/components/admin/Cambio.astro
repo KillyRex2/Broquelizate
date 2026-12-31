@@ -1,0 +1,23 @@
+---
+// src/components/admin/Cambio.astro
+//
+// "▲ 12%" junto a una cifra. No pinta nada si no hay contra qué comparar.
+interface Props { valor: number | null }
+const { valor } = Astro.props;
+const redondo = valor === null ? 0 : Math.round(valor);
+---
+
+{valor !== null && (
+  <span class:list={['cambio', redondo > 0 && 'sube', redondo < 0 && 'baja']}>
+    {redondo === 0 ? 'Igual' : `${redondo > 0 ? '▲' : '▼'} ${Math.abs(redondo).toLocaleString('es-MX')}%`}
+  </span>
+)}
+
+<style>
+  .cambio {
+    padding: 2px 8px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; white-space: nowrap;
+    color: var(--txt-2); background: rgba(255, 255, 255, 0.07);
+  }
+  .sube { color: #4ade80; background: rgba(34, 197, 94, 0.13); }
+  .baja { color: #fca5a5; background: rgba(239, 68, 68, 0.15); }
+</style>
