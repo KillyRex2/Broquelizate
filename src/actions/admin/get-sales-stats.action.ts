@@ -4,7 +4,7 @@ import { db, orders, order_items, Product, ProductImage, gte, inArray } from 'as
 import { z } from 'astro:schema';
 import { assertAdmin } from '../_guard';
 import { esVenta } from '@/utils/order-status';
-import { partesDelPedido } from '@/utils/pago-dividido';
+import { gananciaDe, porMetodo, sumarDias } from '@/utils/ventas';
 import { localParts, dayKey, startOfDay, endOfDay, startOfYear } from '@/utils/datetime';
 
 /**
@@ -17,7 +17,8 @@ import { localParts, dayKey, startOfDay, endOfDay, startOfYear } from '@/utils/d
  * NOTA sobre la ganancia: order_items NO guarda el costo al momento de la
  * venta, así que la ganancia se estima cruzando order_items.productId con
  * Product.cost (costo ACTUAL). Si cambias el costo de un producto, las
- * ganancias históricas se recalculan con el costo nuevo.
+ * ganancias históricas se recalculan con el costo nuevo. La cuenta está en
+ * utils/ventas: resta los descuentos y deja fuera lo que no tiene costo.
  *
  * Solo cuentan los pedidos pagados (ver utils/order-status). Antes solo se
  * excluían los cancelados y un voucher de OXXO sin pagar sumaba como ingreso.
@@ -38,6 +39,8 @@ type OrderRow = {
   id: string;
   total: number | null;
   subtotal: number | null;
+  tax: number | null;
+  shippingCost: number | null;
   paymentMethod: string;
   shippingAddress: string | null;
   status: string;
@@ -54,18 +57,16 @@ export const getSalesStats = defineAction({
     assertAdmin(context); // 🔒 Solo admin
     try {
       const now = new Date();
-      // El año/día "de hoy" es el del negocio, no el del servidor.
-      const currentYear = localParts(now).year;
-
       // startDate/endDate llegan como 'YYYY-MM-DD' desde el filtro del panel:
       // se interpretan como días completos en la zona del negocio.
       // (|| y no ??: una cadena vacía también debe caer en "hoy")
       const start = startOfDay(startDate || now);
       const end = endOfDay(endDate || now);
 
-      // Para el desglose por MES necesitamos el año actual completo; para el resto,
+      // Para el desglose por MES se necesita el año completo del rango; para el resto,
       // el rango pedido. Traemos desde la fecha más antigua de las dos en SQL.
-      const yearStart = startOfYear(currentYear);
+      const year = localParts(end).year;
+      const yearStart = startOfYear(year);
       const fetchFrom = start < yearStart ? start : yearStart;
 
       // 🚀 Filtramos en SQL: solo órdenes desde fetchFrom (no toda la tabla)
@@ -132,29 +133,38 @@ export const getSalesStats = defineAction({
       const salesCount = inRange.length;
       const avgTicket = salesCount > 0 ? revenue / salesCount : 0;
 
-      let profit = 0;
-      for (const it of itemsInRange) {
-        const cost = costByProduct.get(it.productId) ?? 0;
-        profit += (it.price - cost) * (it.quantity ?? 1);
-      }
-
       // --- Por HORA (con ventas y ganancia) ---
       const byHour = Array.from({ length: 24 }, (_, h) => ({ label: `${h}h`, hour: h, revenue: 0, sales: 0, profit: 0 }));
       // --- Por DÍA DE LA SEMANA ---
       const byWeekday = DAY_NAMES.map((name, i) => ({ label: name, weekday: i, revenue: 0, sales: 0, profit: 0 }));
       // --- Por DÍA (rango) ---
-      const dayMap = new Map<string, { label: string; date: string; revenue: number; sales: number; profit: 0 }>();
-      // --- Por MES (año actual) ---
+      const dayMap = new Map<string, { label: string; date: string; revenue: number; sales: number; profit: number }>();
+      // --- Por MES (el año del rango) ---
       const byMonth = MONTH_NAMES.map((name, i) => ({ label: name, month: i, revenue: 0, sales: 0, profit: 0 }));
 
       // Ganancia por orden (para poder sumarla en cada desglose). Sale de todos
       // los pedidos y no solo del rango: el desglose por mes abarca el año, y con
       // el filtro en "hoy" los demás meses salían con ganancia 0.
+      const itemsByOrder = new Map<string, typeof allItems>();
+      for (const it of allItems) itemsByOrder.set(it.orderId, [...(itemsByOrder.get(it.orderId) ?? []), it]);
+
       const profitByOrder = new Map<string, number>();
-      for (const it of allItems) {
-        const cost = costByProduct.get(it.productId) ?? 0;
-        const p = (it.price - cost) * (it.quantity ?? 1);
-        profitByOrder.set(it.orderId, (profitByOrder.get(it.orderId) ?? 0) + p);
+      let profit = 0;
+      let piecesWithoutCost = 0;
+      for (const o of allOrders) {
+        const { ganancia, piezasSinCosto } = gananciaDe(o, itemsByOrder.get(o.id) ?? [], costByProduct);
+        profitByOrder.set(o.id, ganancia);
+        if (orderIdsInRange.has(o.id)) {
+          profit += ganancia;
+          piecesWithoutCost += piezasSinCosto;
+        }
+      }
+
+      // Todos los días del rango, también los que no vendieron: sin ellos la línea
+      // unía dos días con ventas y escondía los de en medio.
+      const ultimoDia = dayKey(end < now ? end : now);
+      for (let d = dayKey(start); d <= ultimoDia; d = sumarDias(d, 1)) {
+        dayMap.set(d, { label: `${Number(d.slice(8))} ${MONTH_NAMES[Number(d.slice(5, 7)) - 1]}`, date: d, revenue: 0, sales: 0, profit: 0 });
       }
 
       for (const o of inRange) {
@@ -169,10 +179,8 @@ export const getSalesStats = defineAction({
         byWeekday[p.weekday].sales += 1;
         byWeekday[p.weekday].profit += oProfit;
 
-        const key = dayKey(o.createdAt!);
-        const label = `${p.day} ${MONTH_NAMES[p.month - 1]}`;
-        if (!dayMap.has(key)) dayMap.set(key, { label, date: key, revenue: 0, sales: 0, profit: 0 } as any);
-        const entry = dayMap.get(key)! as any;
+        const entry = dayMap.get(dayKey(o.createdAt!));
+        if (!entry) continue;
         entry.revenue += o.total ?? 0;
         entry.sales += 1;
         entry.profit += oProfit;
@@ -182,17 +190,12 @@ export const getSalesStats = defineAction({
       for (const o of allOrders) {
         if (!o.createdAt || !esVenta(o.status)) continue;
         const p = localParts(o.createdAt);
-        if (p.year !== currentYear) continue;
+        if (p.year !== year) continue;
         if (paymentMethod !== 'all' && o.paymentMethod !== paymentMethod) continue;
         const mes = p.month - 1;
         byMonth[mes].revenue += o.total ?? 0;
         byMonth[mes].sales += 1;
         byMonth[mes].profit += profitByOrder.get(o.id) ?? 0;
-      }
-
-      let bestMonth = { label: '—', revenue: 0 };
-      for (const m of byMonth) {
-        if (m.revenue > bestMonth.revenue) bestMonth = { label: m.label, revenue: m.revenue };
       }
 
       // --- Productos más vendidos (con FOTO) ---
@@ -211,24 +214,15 @@ export const getSalesStats = defineAction({
         .slice(0, 8);
 
       // --- Métodos de pago ---
-      const paymentMap = new Map<string, { method: string; sales: number; revenue: number }>();
-      for (const o of inRange) {
-        // Un pago dividido cuenta en cada método con su parte.
-        for (const { metodo, monto } of partesDelPedido(o)) {
-          if (!paymentMap.has(metodo)) paymentMap.set(metodo, { method: metodo, sales: 0, revenue: 0 });
-          const entry = paymentMap.get(metodo)!;
-          entry.sales += 1;
-          entry.revenue += monto;
-        }
-      }
-      const paymentMethods = Array.from(paymentMap.values()).sort((a, b) => b.revenue - a.revenue);
+      const paymentMethods = porMetodo(inRange.map((o) => ({ ...o, total: o.total ?? 0 })))
+        .map((m) => ({ method: m.metodo, sales: m.ventas, revenue: m.total }));
 
       const hoursWithSales = byHour.filter((h) => h.sales > 0);
       const bestHour = hoursWithSales.length ? hoursWithSales.reduce((b, h) => (h.revenue > b.revenue ? h : b)) : null;
       const worstHour = hoursWithSales.length ? hoursWithSales.reduce((w, h) => (h.revenue < w.revenue ? h : w)) : null;
 
       return {
-        kpis: { revenue, salesCount, avgTicket, profit, bestMonthLabel: bestMonth.label, bestMonthRevenue: bestMonth.revenue },
+        kpis: { revenue, salesCount, avgTicket, profit, piecesWithoutCost },
         byHour,
         byWeekday,
         byDay,
