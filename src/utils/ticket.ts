@@ -71,7 +71,7 @@ export const pesos = (n: number): string =>
   `$${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const METODOS: Record<string, string> = { card: 'Tarjeta', paypal: 'PayPal' };
-const nombreDelMetodo = (m: string) => (/^mercadopago/i.test(m) ? 'Mercado Pago' : METODOS[m] ?? (m || 'Pago'));
+export const nombreDelMetodo = (m: string) => (/^mercadopago/i.test(m) ? 'Mercado Pago' : METODOS[m] ?? (m || 'Pago'));
 
 /** "Aretes (par)" ya dice en qué se vende; a lo demás se le pone "(pieza)". */
 const conUnidad = (nombre: string) =>

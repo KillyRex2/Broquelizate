@@ -10,7 +10,7 @@
     </div>
     <div class="period-switch">
       <button class="period-nav" id="period-prev" aria-label="Periodo anterior">‹</button>
-      <button class="period-label" id="period-label">Hoy</button>
+      <span class="period-label" id="period-label" aria-live="polite">Hoy</span>
       <button class="period-nav" id="period-next" aria-label="Periodo siguiente">›</button>
     </div>
   </header>
@@ -53,7 +53,7 @@
       <article class="kpi-card kpi-profit">
         <span class="kpi-tag">Ganancia estimada</span>
         <span class="kpi-value" id="kpi-profit">$0.00</span>
-        <span class="kpi-best">Precio de venta menos costo actual</span>
+        <span class="kpi-best" id="kpi-profit-note">Precio menos costo y descuentos</span>
       </article>
     </aside>
 
@@ -155,8 +155,9 @@
 
   .period-switch { display: flex; align-items: center; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 4px; }
   .period-nav { width: 38px; height: 38px; border: none; background: transparent; color: var(--txt-dim); font-size: 1.4rem; cursor: pointer; border-radius: 10px; transition: all 0.18s; }
-  .period-nav:hover { background: var(--panel-2); color: var(--txt); }
-  .period-label { min-width: 150px; height: 38px; border: none; background: transparent; color: var(--txt); font-weight: 600; font-size: 0.95rem; cursor: default; border-radius: 10px; }
+  .period-nav:disabled { opacity: 0.3; cursor: default; }
+  .period-nav:not(:disabled):hover { background: var(--panel-2); color: var(--txt); }
+  .period-label { min-width: 190px; color: var(--txt); font-weight: 600; font-size: 0.95rem; text-align: center; }
 
   /* Period bar */
   .period-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
@@ -246,7 +247,7 @@
   .pay-row:hover { border-color: var(--line-strong); }
   .pay-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
   .pay-info { flex: 1; min-width: 0; }
-  .pay-method { font-size: 0.92rem; font-weight: 600; color: var(--txt); text-transform: capitalize; }
+  .pay-method { font-size: 0.92rem; font-weight: 600; color: var(--txt); }
   .pay-count { font-size: 0.74rem; color: var(--txt-faint); margin-top: 2px; }
   .pay-right { text-align: right; flex-shrink: 0; }
   .pay-amount { font-weight: 700; font-size: 0.92rem; color: var(--gold-soft); }
@@ -297,38 +298,44 @@
   let customStart = '';
   let customEnd = '';
 
-  function rangeFor(key: RangeKey): { start: string; end: string; label: string } {
+  /** @param atras Cuántos periodos hacia atrás: 0 el actual, 1 el anterior… */
+  function rangeFor(key: RangeKey, atras = 0): { start: string; end: string; label: string } {
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const dia = (base: Date, n: number) => new Date(base.getFullYear(), base.getMonth(), base.getDate() + n);
+    const corto = (d: Date) => `${d.getDate()} ${MONTH_NAMES_LONG[d.getMonth()]}`;
+    // El periodo en curso termina hoy; los que ya pasaron, en su último día.
+    const hasta = (d: Date) => iso(d < today ? d : today);
 
     switch (key) {
-      case 'yesterday': {
-        const y = new Date(today); y.setDate(y.getDate() - 1);
-        return { start: iso(y), end: iso(y), label: `Ayer, ${y.getDate()} ${MONTH_NAMES_LONG[y.getMonth()]}` };
-      }
       case 'week': {
-        const day = today.getDay();
-        const monday = new Date(today); monday.setDate(today.getDate() - ((day + 6) % 7));
-        return { start: iso(monday), end: iso(today), label: 'Esta semana' };
+        const monday = dia(today, -((today.getDay() + 6) % 7) - 7 * atras);
+        const sunday = dia(monday, 6);
+        return { start: iso(monday), end: hasta(sunday), label: atras ? `${corto(monday)} → ${corto(sunday)}` : 'Esta semana' };
       }
       case 'month': {
-        const first = new Date(now.getFullYear(), now.getMonth(), 1);
-        return { start: iso(first), end: iso(today), label: `${MONTH_NAMES_LONG[now.getMonth()]} ${now.getFullYear()}` };
+        const first = new Date(now.getFullYear(), now.getMonth() - atras, 1);
+        const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
+        return { start: iso(first), end: hasta(last), label: `${MONTH_NAMES_LONG[first.getMonth()]} ${first.getFullYear()}` };
       }
       case 'year': {
-        const first = new Date(now.getFullYear(), 0, 1);
-        return { start: iso(first), end: iso(today), label: `${now.getFullYear()}` };
+        const year = now.getFullYear() - atras;
+        return { start: `${year}-01-01`, end: hasta(new Date(year, 11, 31)), label: `${year}` };
       }
       case 'custom': {
-        const s = new Date(customStart + 'T00:00:00');
-        const e = new Date(customEnd + 'T00:00:00');
-        const label = customStart === customEnd
-          ? `${s.getDate()} ${MONTH_NAMES_LONG[s.getMonth()]}`
-          : `${s.getDate()} ${MONTH_NAMES_LONG[s.getMonth()]} → ${e.getDate()} ${MONTH_NAMES_LONG[e.getMonth()]}`;
-        return { start: customStart, end: customEnd, label };
+        const inicio = new Date(customStart + 'T00:00:00');
+        const fin = new Date(customEnd + 'T00:00:00');
+        const largo = Math.round((fin.getTime() - inicio.getTime()) / 86_400_000) + 1;
+        const s = dia(inicio, -largo * atras);
+        const e = dia(fin, -largo * atras);
+        return { start: iso(s), end: iso(e), label: largo === 1 ? corto(s) : `${corto(s)} → ${corto(e)}` };
       }
-      default:
-        return { start: iso(today), end: iso(today), label: `Hoy, ${today.getDate()} ${MONTH_NAMES_LONG[today.getMonth()]}` };
+      default: {
+        // 'yesterday' es el día de hoy, uno más atrás.
+        const n = atras + (key === 'yesterday' ? 1 : 0);
+        const d = dia(today, -n);
+        return { start: iso(d), end: iso(d), label: `${['Hoy, ', 'Ayer, '][n] ?? ''}${corto(d)}` };
+      }
     }
   }
 
@@ -337,6 +344,7 @@
   let currentData: any = null;
   let currentView: 'byHour' | 'byDay' | 'byWeekday' | 'byMonth' = 'byHour';
   let currentRange: RangeKey = 'today';
+  let atras = 0;
 
   const PAY_COLORS = ['#eab308', '#34d399', '#60a5fa', '#f472b6', '#fb923c', '#a78bfa', '#2dd4bf', '#facc15'];
 
@@ -346,12 +354,22 @@
 
     const chartEmpty = document.getElementById('chart-empty');
     const periodLabel = document.getElementById('period-label');
+    const nextBtn = document.getElementById('period-next') as HTMLButtonElement | null;
+    // El módulo se conserva al navegar, pero los botones vuelven a salir en "Hoy".
+    currentView = 'byHour';
+    currentRange = 'today';
+    atras = 0;
 
+    let pedido = 0;
     async function load() {
+      const este = ++pedido;
       try {
-        const { start, end, label } = rangeFor(currentRange);
+        const { start, end, label } = rangeFor(currentRange, atras);
         if (periodLabel) periodLabel.textContent = label;
+        // No hay nada que ver en el futuro.
+        if (nextBtn) nextBtn.disabled = rangeFor(currentRange, atras - 1).start > rangeFor('today').end;
         const { data, error } = await actions.getSalesStats({ startDate: start, endDate: end, paymentMethod: 'all' });
+        if (este !== pedido) return; // ya se pidió otro periodo
         if (error) throw new Error(error.message);
         currentData = data;
         renderKpis();
@@ -370,10 +388,21 @@
       (document.getElementById('kpi-sales') as HTMLElement).textContent = String(k.salesCount);
       (document.getElementById('kpi-ticket') as HTMLElement).textContent = fmtMoney(k.avgTicket);
       (document.getElementById('kpi-profit') as HTMLElement).textContent = fmtMoney(k.profit);
-      const bestTxt = k.bestMonthRevenue > 0 ? `Mejor mes: ${k.bestMonthLabel} · ${fmtMoney(k.bestMonthRevenue)}` : 'Sin ventas aún este año';
-      (document.getElementById('kpi-revenue-best') as HTMLElement).textContent = bestTxt;
-      (document.getElementById('kpi-sales-best') as HTMLElement).textContent = bestTxt;
-      (document.getElementById('kpi-ticket-best') as HTMLElement).textContent = bestTxt;
+      // El mejor mes de cada cifra: antes las tres tarjetas repetían el de facturación.
+      type Mes = { label: string; revenue: number; sales: number };
+      const mejorMes = (id: string, valor: (m: Mes) => number, texto: (n: number) => string) => {
+        const mejor = (currentData.byMonth as Mes[]).reduce((a, b) => (valor(b) > valor(a) ? b : a));
+        (document.getElementById(id) as HTMLElement).textContent =
+          valor(mejor) > 0 ? `Mejor mes: ${mejor.label} · ${texto(valor(mejor))}` : 'Sin ventas en el año';
+      };
+      mejorMes('kpi-revenue-best', (m) => m.revenue, fmtMoney);
+      mejorMes('kpi-sales-best', (m) => m.sales, (n) => `${n} ${n === 1 ? 'venta' : 'ventas'}`);
+      mejorMes('kpi-ticket-best', (m) => (m.sales ? m.revenue / m.sales : 0), fmtMoney);
+
+      const sinCosto = k.piecesWithoutCost;
+      (document.getElementById('kpi-profit-note') as HTMLElement).textContent = sinCosto > 0
+        ? `Precio menos costo y descuentos. No incluye ${sinCosto} ${sinCosto === 1 ? 'pieza' : 'piezas'} sin costo capturado.`
+        : 'Precio menos costo y descuentos';
     }
 
     function renderChart() {
@@ -567,12 +596,17 @@
       });
     });
 
+    // Flechas: el periodo anterior y el siguiente
+    document.getElementById('period-prev')?.addEventListener('click', () => { atras += 1; load(); });
+    nextBtn?.addEventListener('click', () => { atras -= 1; load(); });
+
     // Chips de periodo
     document.getElementById('period-chips')?.querySelectorAll('.chip').forEach((chip) => {
       chip.addEventListener('click', () => {
         document.querySelectorAll('#period-chips .chip').forEach((c) => c.classList.remove('active'));
         chip.classList.add('active');
         currentRange = (chip as HTMLElement).dataset.range as RangeKey;
+        atras = 0;
         if ((currentRange === 'month' || currentRange === 'year') && currentView === 'byHour') {
           currentView = currentRange === 'year' ? 'byMonth' : 'byDay';
           document.querySelectorAll('#chart-tabs .tab').forEach((t) => {
@@ -592,6 +626,7 @@
       customEnd = endInput.value;
       if (customStart > customEnd) { [customStart, customEnd] = [customEnd, customStart]; }
       currentRange = 'custom';
+      atras = 0;
       document.querySelectorAll('#period-chips .chip').forEach((c) => c.classList.remove('active'));
       // Rango largo: usa día como vista por defecto
       if (currentView === 'byHour' && customStart !== customEnd) {

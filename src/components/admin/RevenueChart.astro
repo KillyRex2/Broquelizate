@@ -1,302 +1,204 @@
 ---
 // src/components/admin/RevenueChart.astro
-import { db, orders } from 'astro:db';
-import { sql, and, gte, notInArray } from 'drizzle-orm';
-import { NO_ES_VENTA } from '@/utils/order-status';
-import { TZ_SQL_OFFSET } from '@/utils/datetime';
+//
+// Cuánto se vendió por día (o por mes) y el resumen del periodo.
+//
+// La pinta el servidor, sin librería. Con Chart.js sobre <canvas> los datos se
+// quedaban guardados de la visita anterior: después de vender en el POS y volver
+// al panel seguía la gráfica vieja, y a veces ni eso ("Canvas is already in use").
+import Cambio from '@/components/admin/Cambio.astro';
+import { pesos } from '@/utils/ticket';
+import { PERIODOS, textoDeDia, topeDelEje, type Barra, type Resumen } from '@/utils/ventas';
 
-const now = new Date();
-const twoYearsAgo = new Date(now.getFullYear() - 2, now.getMonth(), now.getDate());
+interface Props { resumenes: Resumen[] }
+const { resumenes } = Astro.props;
 
-type DailyResult = { day: string; total: number };
+const porMes = (r: Resumen) => r.periodo === '12m';
+const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// createdAt se guarda en UTC, así que DATE() a secas movía las ventas de la
-// tarde al día siguiente. El desfase lo agrupa en el día del negocio.
-const diaDelNegocio = sql<string>`DATE(${orders.createdAt}, ${TZ_SQL_OFFSET})`;
+const nombre = (r: Resumen, b: Barra) => mayuscula(porMes(r)
+  ? textoDeDia(b.desde, { month: 'long', year: 'numeric' })
+  : textoDeDia(b.desde, { weekday: 'long', day: 'numeric', month: 'long' }));
 
-const dailyRevenue: DailyResult[] = await db.select({
-  day: diaDelNegocio,
-  total: sql<number>`SUM(${orders.total})`.mapWith(Number)
-}).from(orders)
-.where(and(notInArray(orders.status, NO_ES_VENTA), gte(orders.createdAt, twoYearsAgo)))
-.groupBy(diaDelNegocio)
-.orderBy(sql`${diaDelNegocio} ASC`)
-.all();
+/** En 30 días no caben 30 fechas: una de cada cinco, contando desde hoy. */
+const etiqueta = (r: Resumen, b: Barra, i: number) => {
+  if (porMes(r)) return textoDeDia(b.desde, { month: 'short' }).replace('.', '');
+  if (r.periodo === '7d') return textoDeDia(b.desde, { weekday: 'short', day: 'numeric' }).replace('.', '');
+  return (r.barras.length - 1 - i) % 5 === 0 ? textoDeDia(b.desde) : '';
+};
+
+const enEje = (v: number, tope: number) =>
+  tope >= 10_000 ? `$${(v / 1000).toLocaleString('es-MX')} mil` : `$${v.toLocaleString('es-MX')}`;
 ---
 
-<div class="revenue-chart-wrapper">
-  <div class="rc-controls">
-    <div id="chart-filters" class="rc-period-tabs">
-      <button data-period="30" class="rc-tab">1 Mes</button>
-      <button data-period="90" class="rc-tab">3 Meses</button>
-      <button data-period="365" class="rc-tab active">1 Año</button>
-    </div>
+{resumenes.map(r => {
+  const { titulo, anterior } = PERIODOS.find(p => p.clave === r.periodo)!;
+  const tope = topeDelEje(r.mejor?.total ?? 0);
+  return (
+    <div class="ventas" data-panel={r.periodo}>
+      <div class="cabeza">
+        <div>
+          <p class="total">{pesos(r.total)}</p>
+          <p class="contra">
+            <Cambio valor={r.cambio} />
+            <span>{r.anterior > 0 ? `${mayuscula(anterior)}: ${pesos(r.anterior)}` : `Sin ventas en ${anterior}`}</span>
+          </p>
+        </div>
+        <dl class="cifras">
+          <div><dt>Ventas</dt><dd>{r.ventas.toLocaleString('es-MX')}</dd></div>
+          <div><dt>Promedio por {porMes(r) ? 'mes' : 'día'}</dt><dd>{pesos(r.porBarra)}</dd></div>
+          <div><dt>Mejor {porMes(r) ? 'mes' : 'día'}</dt><dd>{r.mejor ? textoDeDia(r.mejor.desde, porMes(r) ? { month: 'long' } : undefined) : '—'}</dd></div>
+        </dl>
+      </div>
 
-    <div class="rc-kpis">
-      <div class="rc-kpi">
-        <span class="rc-kpi-label">Total</span>
-        <span id="kpi-total" class="rc-kpi-value">$0</span>
+      <div class="grafica">
+        <div class="eje" aria-hidden="true">
+          {[4, 3, 2, 1, 0].map(n => <span>{enEje((tope / 4) * n, tope)}</span>)}
+        </div>
+        <div class="lienzo" data-barras tabindex="0" role="group" aria-label={`Ventas, ${titulo.toLowerCase()}. Con las flechas se recorre cada barra.`}>
+          <div class="lineas" aria-hidden="true"><i /><i /><i /><i /><i /></div>
+          {r.barras.map((b, i) => (
+            <div
+              class:list={['barra', b === r.mejor && 'mejor']}
+              data-nombre={nombre(r, b)}
+              data-total={pesos(b.total)}
+              data-ventas={`${b.ventas} ${b.ventas === 1 ? 'venta' : 'ventas'}`}
+            >
+              {b === r.mejor && <span class="tope" style={`bottom:${(b.total / tope) * 100}%`}>{pesos(b.total).replace('.00', '')}</span>}
+              {b.total > 0 && <i style={`height:max(3px, ${((b.total / tope) * 100).toFixed(2)}%)`} />}
+              <span class="fecha">{etiqueta(r, b, i)}</span>
+            </div>
+          ))}
+          <div class="dato" data-dato role="status" hidden><strong></strong><span></span><span></span></div>
+          {r.ventas === 0 && <p class="vacia">Sin ventas en este periodo</p>}
+        </div>
       </div>
-      <div class="rc-kpi-sep"></div>
-      <div class="rc-kpi">
-        <span class="rc-kpi-label">MTD</span>
-        <span id="kpi-mtd" class="rc-kpi-value">$0</span>
-      </div>
-      <div class="rc-kpi-sep"></div>
-      <div class="rc-kpi">
-        <span class="rc-kpi-label">Cambio</span>
-        <span id="kpi-pct" class="rc-kpi-value">0%</span>
-      </div>
-    </div>
-  </div>
 
-  <div class="rc-grid">
-    <div class="rc-main">
-      <canvas id="revenueChart"></canvas>
+      <details class="tabla">
+        <summary>Ver en tabla</summary>
+        <div>
+          <table>
+            <thead><tr><th scope="col">{porMes(r) ? 'Mes' : 'Día'}</th><th scope="col">Ventas</th><th scope="col">Total</th></tr></thead>
+            <tbody>
+              {[...r.barras].reverse().filter(b => b.ventas > 0).map(b => (
+                <tr><td>{nombre(r, b)}</td><td>{b.ventas}</td><td>{pesos(b.total)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </div>
-    <div class="rc-sidebar">
-      <div class="rc-spark-box">
-        <span class="rc-spark-label">Tendencia (7d MA)</span>
-        <div class="rc-spark-container">
-          <canvas id="sparkline"></canvas>
-        </div>
-      </div>
-      <div class="rc-insights">
-        <span class="rc-spark-label">Insights</span>
-        <div class="rc-insight-row">
-          <span class="rc-insight-icon">▲</span>
-          <span>Máximo diario: <strong id="insight-max">$0</strong></span>
-        </div>
-        <div class="rc-insight-row">
-          <span class="rc-insight-icon">≈</span>
-          <span>Promedio diario: <strong id="insight-avg">$0</strong></span>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
+  );
+})}
 
 <style>
-  .revenue-chart-wrapper { display: flex; flex-direction: column; gap: 16px; }
-  .rc-controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
-  .rc-period-tabs { display: flex; gap: 4px; padding: 4px; background: rgba(255,255,255,0.04); border-radius: 10px; border: 1px solid rgba(255,255,255,0.06); }
-  .rc-tab { padding: 6px 14px; font-size: 0.8rem; font-weight: 600; color: rgba(255,255,255,0.4); border-radius: 8px; cursor: pointer; border: none; background: transparent; transition: all 0.2s; }
-  .rc-tab:hover { color: rgba(255,255,255,0.7); }
-  .rc-tab.active { background: rgba(234,179,8,0.15); color: #eab308; border: 1px solid rgba(234,179,8,0.2); }
-  .rc-kpis { display: flex; align-items: center; gap: 16px; }
-  .rc-kpi { text-align: right; }
-  .rc-kpi-label { display: block; font-size: 0.7rem; color: rgba(255,255,255,0.4); text-transform: uppercase; letter-spacing: 0.05em; }
-  .rc-kpi-value { display: block; font-size: 1rem; font-weight: 700; color: #fff; margin-top: 2px; }
-  .rc-kpi-sep { width: 1px; height: 28px; background: rgba(255,255,255,0.08); }
-  .rc-grid { display: grid; grid-template-columns: 1fr 240px; gap: 16px; }
-  .rc-main { position: relative; height: 380px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 14px; padding: 16px; }
-  .rc-main canvas { width: 100% !important; height: 100% !important; }
-  .rc-sidebar { display: flex; flex-direction: column; gap: 16px; }
-  .rc-spark-box { background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 14px; padding: 14px; }
-  .rc-spark-label { font-size: 0.75rem; color: rgba(255,255,255,0.4); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 8px; }
-  .rc-spark-container { height: 80px; }
-  .rc-spark-container canvas { width: 100% !important; height: 100% !important; }
-  .rc-insights { background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 14px; padding: 14px; flex: 1; }
-  .rc-insight-row { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: rgba(255,255,255,0.6); padding: 6px 0; }
-  .rc-insight-row strong { color: #eab308; }
-  .rc-insight-icon { width: 20px; text-align: center; color: rgba(234,179,8,0.6); font-size: 0.7rem; }
-  @media (max-width: 1024px) {
-    .rc-grid { grid-template-columns: 1fr; }
-    .rc-main { height: 300px; }
-    .rc-sidebar { flex-direction: row; }
-    .rc-spark-box, .rc-insights { flex: 1; }
+  .cabeza { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px 32px; }
+  .total { font-size: 2.1rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; color: #fff; }
+  .contra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; font-size: 0.85rem; color: var(--txt-2); }
+  .cifras { display: flex; gap: 12px 28px; }
+  .cifras dt { font-size: 0.78rem; color: var(--txt-2); }
+  .cifras dd { margin-top: 2px; font-weight: 700; color: #fff; white-space: nowrap; }
+
+  .grafica { display: flex; gap: 10px; margin-top: 40px; }
+  .eje { display: flex; flex-direction: column; justify-content: space-between; height: 260px; font-size: 0.75rem; line-height: 0; text-align: right; color: var(--txt-2); white-space: nowrap; }
+  .lienzo { position: relative; flex: 1; min-width: 0; display: flex; height: 260px; margin-bottom: 34px; border-radius: 4px; touch-action: pan-y; }
+  .lienzo:focus-visible { outline: 2px solid var(--oro); outline-offset: 6px; }
+  .lineas { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; }
+  .lineas i { height: 1px; margin-bottom: -1px; background: rgba(255, 255, 255, 0.07); }
+  .lineas i:last-child { background: rgba(255, 255, 255, 0.22); }
+
+  .barra { position: relative; flex: 1; min-width: 0; display: flex; justify-content: center; align-items: flex-end; }
+  .barra > i { width: calc(100% - 2px); max-width: 24px; border-radius: 4px 4px 0 0; background: #c99a0a; transition: background 0.12s; }
+  .barra.mejor > i { background: var(--oro); }
+  .barra.activa { background: rgba(255, 255, 255, 0.05); }
+  .barra.activa > i { background: #fde047; }
+  .tope { position: absolute; padding-bottom: 5px; font-size: 0.78rem; font-weight: 700; color: #fff; white-space: nowrap; }
+  /* Pegada a un borde, la cifra se saldría de la gráfica. */
+  .lineas + .barra .tope { left: 0; }
+  .barra:nth-last-child(-n + 3) .tope { right: 0; }
+  .fecha { position: absolute; top: calc(100% + 8px); font-size: 0.75rem; color: var(--txt-2); white-space: nowrap; }
+
+  .dato {
+    position: absolute; top: 0; left: 0; z-index: 2; display: grid; gap: 1px; padding: 9px 12px; pointer-events: none;
+    background: #0d0d0d; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    font-size: 0.8rem; color: var(--txt-2); white-space: nowrap;
   }
+  .dato[hidden] { display: none; }
+  .dato strong { font-size: 1rem; color: #fff; }
+  .vacia { position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.9rem; color: var(--txt-2); }
+
+  .tabla { font-size: 0.85rem; color: var(--txt-2); }
+  .tabla summary { display: inline-block; padding: 6px 0; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.25); text-underline-offset: 4px; list-style: none; }
+  .tabla summary::-webkit-details-marker { display: none; }
+  .tabla summary:hover { color: #fff; }
+  .tabla > div { max-height: 280px; margin-top: 8px; overflow-y: auto; }
+  .tabla table { width: 100%; border-collapse: collapse; }
+  .tabla th, .tabla td { padding: 8px 4px; text-align: left; border-bottom: 1px solid var(--linea); }
+  .tabla th { font-weight: 600; }
+  .tabla td { color: #fff; font-variant-numeric: tabular-nums; }
+  .tabla :is(th, td):not(:first-child) { text-align: right; }
+
   @media (max-width: 640px) {
-    .rc-sidebar { flex-direction: column; }
-    .rc-kpis { display: none; }
+    .total { font-size: 1.75rem; }
+    .cifras { width: 100%; justify-content: space-between; gap: 12px; }
+    .cifras dd { font-size: 0.95rem; }
+    .grafica { gap: 8px; margin-top: 38px; }
+    .eje, .lienzo { height: 200px; }
+    .eje, .fecha { font-size: 0.7rem; }
   }
 </style>
 
-<script define:vars={{ dailyRevenue }}>
-  let chartInstance = null;
-  let sparkInstance = null;
-  const CHARTJS_URL = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js';
+<script>
+  // Con el dedo, el mouse o las flechas: el dato de la barra más cercana. Los
+  // eventos van en document, así siguen sirviendo al cambiar de página.
+  const lienzoDe = (e: Event) => (e.target as Element | null)?.closest?.<HTMLElement>('[data-barras]') ?? null;
+  const barrasDe = (lienzo: HTMLElement) => [...lienzo.querySelectorAll<HTMLElement>('.barra')];
 
-  const revenueMap = new Map(dailyRevenue.map(d => [d.day, Number(d.total)]));
-
-  // La clave tiene que ser el día local del navegador (la dueña ve la tienda
-  // desde México), no el de UTC: toISOString() adelantaba un día por la tarde.
-  function isoDate(d) {
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  function ensenar(lienzo: HTMLElement, i: number) {
+    const barras = barrasDe(lienzo);
+    const barra = barras[Math.max(0, Math.min(barras.length - 1, i))];
+    const dato = lienzo.querySelector<HTMLElement>('[data-dato]');
+    if (!barra || !dato) return;
+    if (barra.classList.contains('activa') && !dato.hidden) return;
+    barras.forEach(b => b.classList.toggle('activa', b === barra));
+    const [total, nombre, ventas] = dato.children;
+    total.textContent = barra.dataset.total ?? '';
+    nombre.textContent = barra.dataset.nombre ?? '';
+    ventas.textContent = barra.dataset.ventas ?? '';
+    dato.hidden = false;
+    // Al lado de la barra, y del otro si no cabe: encima taparía lo que se mira.
+    const derecha = barra.offsetLeft + barra.offsetWidth + 8;
+    const izquierda = barra.offsetLeft - dato.offsetWidth - 8;
+    const x = derecha + dato.offsetWidth <= lienzo.clientWidth ? derecha : izquierda;
+    dato.style.transform = `translateX(${Math.max(0, Math.min(lienzo.clientWidth - dato.offsetWidth, x))}px)`;
   }
 
-  // 'YYYY-MM-DD' -> Date local al mediodía. new Date('2026-10-23') se parsea
-  // como medianoche UTC y se mostraba como el 22 en cualquier huso negativo.
-  function keyToDate(key) {
-    const [y, m, d] = key.split('-').map(Number);
-    return new Date(y, m - 1, d, 12);
+  function esconder(lienzo: HTMLElement) {
+    barrasDe(lienzo).forEach(b => b.classList.remove('activa'));
+    const dato = lienzo.querySelector<HTMLElement>('[data-dato]');
+    if (dato) dato.hidden = true;
   }
 
-  function rangeDatesArray(start, end) {
-    const arr = []; const cur = new Date(start);
-    while (cur <= end) { arr.push(new Date(cur)); cur.setDate(cur.getDate() + 1); }
-    return arr;
-  }
+  const enPunto = (e: PointerEvent) => {
+    const lienzo = lienzoDe(e);
+    document.querySelectorAll<HTMLElement>('[data-barras]').forEach(l => { if (l !== lienzo) esconder(l); });
+    if (!lienzo) return;
+    const r = lienzo.getBoundingClientRect();
+    ensenar(lienzo, Math.floor(((e.clientX - r.left) / r.width) * barrasDe(lienzo).length));
+  };
+  document.addEventListener('pointermove', enPunto);
+  document.addEventListener('pointerdown', enPunto);
 
-  function buildSeries(periodDays) {
-    const end = new Date(); const start = new Date();
-    start.setDate(end.getDate() - (periodDays - 1));
-    const dates = rangeDatesArray(start, end);
-    const labels = []; const values = [];
-    dates.forEach(d => { const key = isoDate(d); labels.push(key); values.push(revenueMap.get(key) || 0); });
-    return { labels, values };
-  }
-
-  function movingAverage(arr, w = 7) {
-    return arr.map((_, i) => {
-      const s = Math.max(0, i - w + 1);
-      const sl = arr.slice(s, i + 1);
-      return +(sl.reduce((a, b) => a + b, 0) / sl.length).toFixed(2);
-    });
-  }
-
-  function formatMoney(v) { return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(v); }
-
-  function createGradient(ctx, color) {
-    const g = ctx.createLinearGradient(0, 0, 0, ctx.canvas.height);
-    g.addColorStop(0, color.replace('1)', '0.25)'));
-    g.addColorStop(1, color.replace('1)', '0)'));
-    return g;
-  }
-
-  async function ensureChartJs() {
-    if (typeof window.Chart !== 'undefined') return;
-    await new Promise((resolve, reject) => {
-      const s = document.createElement('script');
-      s.src = CHARTJS_URL; s.onload = resolve; s.onerror = reject;
-      document.head.appendChild(s);
-    });
-  }
-
-  async function initChartForPeriod(periodDays) {
-    await ensureChartJs();
-    const { labels, values } = buildSeries(periodDays);
-
-    const canvas = document.getElementById('revenueChart');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    if (chartInstance) { try { chartInstance.destroy(); } catch(e) {} chartInstance = null; }
-
-    const gold = 'rgba(234,179,8,1)';
-
-    chartInstance = new window.Chart(ctx, {
-      type: 'line',
-      data: {
-        labels: labels.map(l => keyToDate(l).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })),
-        datasets: [{
-          label: 'Ingresos',
-          data: values,
-          borderColor: gold,
-          borderWidth: 2.5,
-          pointBackgroundColor: '#1a1a2e',
-          pointBorderColor: gold,
-          pointRadius: 3,
-          pointHoverRadius: 6,
-          tension: 0.35,
-          fill: true,
-          backgroundColor: createGradient(ctx, 'rgba(234,179,8,1)')
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: 'nearest', axis: 'x', intersect: false },
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            backgroundColor: 'rgba(0,0,0,0.9)',
-            titleColor: '#eab308',
-            bodyColor: '#fff',
-            borderColor: 'rgba(234,179,8,0.3)',
-            borderWidth: 1,
-            padding: 12,
-            callbacks: {
-              title: (items) => { if (!items.length) return ''; return keyToDate(labels[items[0].dataIndex]).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' }); },
-              label: (c) => ` ${formatMoney(c.parsed.y || 0)}`
-            }
-          }
-        },
-        scales: {
-          y: {
-            grid: { color: 'rgba(255,255,255,0.04)', drawBorder: false },
-            ticks: { color: 'rgba(255,255,255,0.35)', font: { size: 11 }, callback: v => v >= 1000 ? '$' + (v/1000) + 'k' : '$' + v }
-          },
-          x: {
-            grid: { display: false },
-            ticks: { color: 'rgba(255,255,255,0.3)', maxRotation: 0, autoSkip: true, maxTicksLimit: 12, font: { size: 11 } }
-          }
-        }
-      }
-    });
-
-    // Sparkline
-    const sparkCanvas = document.getElementById('sparkline');
-    if (!sparkCanvas) return;
-    const sparkCtx = sparkCanvas.getContext('2d');
-    if (!sparkCtx) return;
-
-    if (sparkInstance) { try { sparkInstance.destroy(); } catch(e) {} sparkInstance = null; }
-
-    const ma = movingAverage(values, 7);
-    sparkInstance = new window.Chart(sparkCtx, {
-      type: 'line',
-      data: {
-        labels: labels,
-        datasets: [{ data: ma, borderColor: gold, borderWidth: 2, pointRadius: 0, tension: 0.3, fill: false }]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: false }, tooltip: { enabled: false } },
-        scales: { x: { display: false }, y: { display: false } }
-      }
-    });
-
-    // KPIs
-    const total = values.reduce((a, b) => a + b, 0);
-    const startMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    let mtd = 0;
-    for (let i = 0; i < labels.length; i++) { if (keyToDate(labels[i]) >= startMonth) mtd += values[i]; }
-    const n = values.length; const half = Math.floor(n/2) || 1;
-    const recent = values.slice(n-half).reduce((a,b)=>a+b,0);
-    const prev = values.slice(Math.max(0,n-2*half), n-half).reduce((a,b)=>a+b,0);
-    const pct = prev === 0 ? null : ((recent-prev)/prev)*100;
-
-    const el = (id) => document.getElementById(id);
-    if (el('kpi-total')) el('kpi-total').textContent = formatMoney(total);
-    if (el('kpi-mtd')) el('kpi-mtd').textContent = formatMoney(mtd);
-    if (el('kpi-pct')) el('kpi-pct').textContent = pct === null ? '—' : `${pct>=0?'+':''}${pct.toFixed(1)}%`;
-
-    const max = Math.max(...values);
-    const avg = total / (values.length || 1);
-    if (el('insight-max')) el('insight-max').textContent = formatMoney(max);
-    if (el('insight-avg')) el('insight-avg').textContent = formatMoney(+avg.toFixed(2));
-  }
-
-  // ✅ FIX: usar clase propia 'active' en vez de clases Tailwind con corchetes
-  document.addEventListener('astro:page-load', () => {
-    const container = document.getElementById('chart-filters');
-    if (!container) return;
-
-    container.addEventListener('click', (e) => {
-      const target = e.target.closest('.rc-tab');
-      if (!target) return;
-      container.querySelectorAll('.rc-tab').forEach(b => b.classList.remove('active'));
-      target.classList.add('active');
-      initChartForPeriod(Number(target.dataset.period));
-    });
-
-    initChartForPeriod(365);
+  document.addEventListener('keydown', e => {
+    const lienzo = lienzoDe(e);
+    if (!lienzo) return;
+    if (e.key === 'Escape') return esconder(lienzo);
+    const paso = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!paso) return;
+    e.preventDefault();
+    const barras = barrasDe(lienzo);
+    const actual = barras.findIndex(b => b.classList.contains('activa'));
+    ensenar(lienzo, actual < 0 ? barras.length - 1 : actual + paso);
   });
-
-  document.addEventListener('astro:before-swap', () => {
-    if (chartInstance) { try { chartInstance.destroy(); } catch(e) {} chartInstance = null; }
-    if (sparkInstance) { try { sparkInstance.destroy(); } catch(e) {} sparkInstance = null; }
-  });
+  document.addEventListener('focusout', e => { const l = lienzoDe(e); if (l) esconder(l); });
 </script>
